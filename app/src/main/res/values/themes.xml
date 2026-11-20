@@ -1,0 +1,16 @@
+<resources>
+    <style name="Theme.Gooz" parent="Base.Theme.Gooz" />
+    <style name="Theme.Gooz.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#F7F7F7</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="postSplashScreenTheme">@style/Theme.Gooz</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Base.Theme.Gooz" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#171717</item>
+        <item name="android:windowBackground">#F7F7F7</item>
+    </style>
+</resources>

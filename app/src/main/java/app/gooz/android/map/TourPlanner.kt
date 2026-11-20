@@ -1,0 +1,47 @@
+package app.gooz.android.map
+
+import app.gooz.android.data.VisitStatus
+import app.gooz.android.data.TourStop
+import app.gooz.android.data.TourPlan
+
+fun tourCandidates(clues: List<MapClue>, day: Int, includeUndated: Boolean = false) = clues
+    .filter { it.day == day || (includeUndated && it.day == null) }.map { it.tableId }.distinct().sorted()
+
+/** Nearest reachable stop by walkable route length; labels never participate in ordering. */
+data class PreparedTour(val legs: List<TrackedRoute>, val path: TrackedRoute) {
+    fun index(destination: String) = legs.indexOfFirst { it.route.destination.id == destination }
+    fun completedBefore(destination: String) = legs.take(index(destination).coerceAtLeast(0)).sumOf { it.length }
+}
+
+class TourPlanner(private val venue: VenueMap, private val navigator: VenueNavigator, private val geometry: DebugRouteGeometry) {
+    fun leg(from: String, to: String, day: Int) = geometry.between(navigator, from, to, day)
+    fun order(plan: TourPlan, day: Int, location: TourLocation? = null): TourPlan {
+        val remaining = plan.pending.toMutableList()
+        val ordered = mutableListOf<TourStop>()
+        var from = plan.resumeId ?: plan.entryId
+        while (remaining.isNotEmpty()) {
+            val firstLocation = location.takeIf { ordered.isEmpty() }
+            val point = firstLocation?.point ?: venue.byId[from]?.center ?: geometry.node(navigator.byId.getValue(from)).point
+            var best: TourStop? = null; var distance = Double.POSITIVE_INFINITY
+            // Straight-line distance minus both table approaches is a lower bound, not the route cost.
+            for (candidate in remaining.sortedWith(compareBy<TourStop> { point.distanceTo(venue.byId.getValue(it.tableId).center) }.thenBy { it.tableId })) {
+                if (point.distanceTo(venue.byId.getValue(candidate.tableId).center) - 8 > distance) break
+                val cost = TrackedRoute(if (firstLocation != null) geometry.fromLocation(navigator, firstLocation, candidate.tableId, day) else leg(from, candidate.tableId, day)).length
+                if (cost < distance) { distance = cost; best = candidate }
+            }
+            val next = checkNotNull(best)
+            ordered += next; remaining.remove(next); from = next.tableId
+        }
+        val sorted = ordered.iterator()
+        return plan.copy(stops = plan.stops.map { if (it.status == VisitStatus.PENDING) sorted.next() else it })
+    }
+    fun prepare(plan: TourPlan, day: Int, location: TourLocation? = null): PreparedTour? {
+        var from = plan.resumeId ?: plan.entryId
+        val legs = plan.pending.mapIndexed { index, stop ->
+            (if (index == 0 && location != null) geometry.fromLocation(navigator, location, stop.tableId, day) else leg(from, stop.tableId, day)).also { from = stop.tableId }
+        }
+        return if (legs.isEmpty()) null else PreparedTour(legs.map(::TrackedRoute),
+            TrackedRoute(GuideRoute(legs.first().origin, legs.last().destination, legs.flatMap { it.steps }, day)))
+    }
+    fun preview(plan: TourPlan, day: Int, location: TourLocation? = null) = prepare(plan, day, location)?.path?.route
+}

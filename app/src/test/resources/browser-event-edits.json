@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "coverage": "partial",
+  "accounts": [
+    {
+      "key": "x:id:100",
+      "platform": "x",
+      "platformUserId": "100",
+      "handle": "artist0",
+      "displayName": "イラスト作家 0",
+      "bio": "C109 日曜日 東A-01a · Illustration and original works",
+      "profileUrl": "https://x.com/artist0",
+      "firstSeenAt": "2026-11-12T00:00:00Z",
+      "lastSeenAt": "2026-11-12T00:00:00Z",
+      "sources": [
+        "api"
+      ],
+      "eventEdits": {
+        "C109": {
+          "edition": {
+            "updatedAt": "2026-11-16T17:07:42.475Z",
+            "value": "CONFIRMED"
+          },
+          "locations": {
+            "updatedAt": "2026-11-16T17:07:42.597Z",
+            "value": [
+              {
+                "day": 1,
+                "address": "西あ31ab",
+                "updatedAt": "2026-11-16T17:07:42.542Z"
+              },
+              {
+                "day": 3,
+                "address": "西さ18a",
+                "updatedAt": "2026-11-16T17:07:42.597Z"
+              }
+            ]
+          },
+          "priorities": {
+            "1": {
+              "updatedAt": "2026-11-16T17:07:42.569Z",
+              "value": "MUST"
+            },
+            "3": {
+              "updatedAt": "2026-11-16T17:07:42.624Z",
+              "value": "OPTIONAL"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

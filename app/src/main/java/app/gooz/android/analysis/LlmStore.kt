@@ -1,0 +1,78 @@
+package app.gooz.android.analysis
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import app.gooz.android.map.*
+import java.security.KeyStore
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import org.json.JSONObject
+import app.gooz.android.transfer.LanCrypto
+import android.util.AtomicFile
+import java.io.File
+
+internal class LlmStore(private val context: Context) {
+    private val prefs = context.getSharedPreferences("llm-assist", 0)
+    private val directory = File(context.filesDir, "llm-results")
+    private val reportFile = AtomicFile(File(context.filesDir, "ai-last-run.json"))
+    fun report(): AiRunReport? = runCatching {
+        reportFile.openRead().use { AiRunReport.decode(it.bufferedReader().readText()) }
+    }.getOrNull()?.let { if (it.status == AiRunStatus.RUNNING) it.copy(status = AiRunStatus.INTERRUPTED) else it }
+    fun saveReport(report: AiRunReport) {
+        val stream = reportFile.startWrite()
+        try { stream.write(report.encode().encodeToByteArray()); reportFile.finishWrite(stream) }
+        catch (error: Throwable) { reportFile.failWrite(stream); throw error }
+    }
+    fun manuallyEdited(profile: AccountProfile, venue: VenueMap): Boolean = runCatching {
+        val json = JSONObject(context.getSharedPreferences("tour-plans-v1", 0).getString("${venue.event}-booth-locations-by-day", "{}").orEmpty())
+        json.has(profile.account.key)
+    }.getOrDefault(false)
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return store.getKey("gooz-llm-key", null) as? SecretKey ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder("gooz-llm-key", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build()); generateKey()
+        }
+    }
+    private fun crypt(value: String, encrypt: Boolean): String {
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        if (encrypt) {
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
+            return JSONObject().put("iv", LanCrypto.encode(cipher.iv)).put("data", LanCrypto.encode(cipher.doFinal(value.toByteArray()))).toString()
+        }
+        val json = JSONObject(value)
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, LanCrypto.decode(json.getString("iv"))))
+        return cipher.doFinal(LanCrypto.decode(json.getString("data"))).toString(Charsets.UTF_8)
+    }
+    fun config() = LlmConfig(prefs.getString("url", "").orEmpty(),
+        prefs.getString("key", null)?.let { runCatching { crypt(it, false) }.getOrDefault("") }.orEmpty(), prefs.getString("model", "").orEmpty())
+    fun save(config: LlmConfig) {
+        config.endpoint()
+        check(prefs.edit().remove("enabled").putString("url", config.baseUrl.trim()).putString("model", config.model.trim())
+            .putString("key", if (config.apiKey.isBlank()) null else crypt(config.apiKey, true)).commit())
+    }
+    private fun file(profile: AccountProfile, config: LlmConfig) = File(directory, LlmAssist.fingerprint(profile.account, config) + ".json")
+    fun cached(profile: AccountProfile, config: LlmConfig, venue: VenueMap): JSONObject? = runCatching {
+        val json = JSONObject(file(profile, config).readText())
+        json.takeIf { it.getString("event") == venue.event && it.optString("eventDigest") == venue.eventDigest }?.getJSONObject("result")?.takeIf { it.optBoolean("complete", true) }
+    }.getOrNull()
+    fun put(profile: AccountProfile, config: LlmConfig, venue: VenueMap, result: JSONObject) {
+        directory.mkdirs(); val file = AtomicFile(file(profile, config)); val stream = file.startWrite()
+        try { stream.write(JSONObject().put("event", venue.event).put("eventDigest", venue.eventDigest).put("result", result).toString().toByteArray()); file.finishWrite(stream) }
+        catch (error: Throwable) { file.failWrite(stream); throw error }
+    }
+    fun enrich(profiles: List<AccountProfile>): List<AccountProfile> {
+        val config = config(); if (!directory.isDirectory) return profiles
+        val cachedFiles = directory.list().orEmpty().toSet()
+        val maps = MapPackageStore(context)
+        val venues = maps.maps().associate { it.manifest.event to VenueMap.load { name -> maps.read(it, name) } }
+        return profiles.map { profile ->
+            if (file(profile, config).name !in cachedFiles) return@map profile
+            val json = runCatching { JSONObject(file(profile, config).readText()) }.getOrNull() ?: return@map profile
+            val venue = venues[json.optString("event")] ?: return@map profile
+            if (json.optString("eventDigest") != venue.eventDigest) return@map profile
+            runCatching { LlmAssist.merge(profile, venue, json.getJSONObject("result"), LlmCalendar.forVenue(venue, venues.mapValues { it.value.dates })) }.getOrDefault(profile)
+        }
+    }
+}
