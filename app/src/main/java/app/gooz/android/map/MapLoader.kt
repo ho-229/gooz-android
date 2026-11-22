@@ -1,11 +1,12 @@
 package app.gooz.android.map
 
 import android.content.Context
-import app.gooz.android.BuildConfig
 import app.gooz.android.i18n.MapTranslations
+import app.gooz.android.map.routing.RouteGeometry
+import app.gooz.android.map.routing.VenueNavigator
 
 internal data class NavigableVenue(val map: VenueMap, val navigator: VenueNavigator,
-    val draft: DebugRouteGeometry?, val indoor: IndoorCatalog)
+    val draft: RouteGeometry?, val indoor: IndoorCatalog)
 
 internal data class StartupMap(val key: String, val language: String, val venue: Result<NavigableVenue>)
 
@@ -25,6 +26,6 @@ internal fun loadVenue(context: Context, packageKey: String, language: String): 
     val map = VenueMap.load { translations.apply(asset(it)) }
     val navigator = VenueNavigator.parse(translations.apply(asset("navigation.json")), map)
     return NavigableVenue(map, navigator,
-        if (BuildConfig.MOCK_NAVIGATION) DebugRouteGeometry.parse(asset("routing-draft.json"), map) else null,
+        RouteGeometry.parse(asset("routing-draft.json"), map),
         IndoorCatalog.parse(translations.apply(asset("indoor.json")), map, navigator))
 }

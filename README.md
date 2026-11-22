@@ -6,7 +6,7 @@ Plan a visit to an exhibition around the artists you follow. gooz reads names, b
 
 1. Connect both devices to the same Wi-Fi. On the receiving phone, open **Settings → Your data → Receive following list**. In the browser extension, choose **Send to phone**. To send from another phone, choose **Send following list** under **Your data**. Pair the devices, review the list on the receiving phone and save it. You can also import a following-list JSON file.
 2. Choose the event and day in the upper-left corner of the map. Open **Booths** to review locations and set priorities. Tap an avatar on the map to see which artists share that booth.
-3. Open **Tour**, choose the entrance for your ticket and generate the day's route. Drag stops to change the order. Artists at the same booth share a stop. Debug and Preview builds let you rehearse the route with simulated walking.
+3. Open **Tour**, choose the entrance for your ticket and generate the day's route. Drag stops to change the order. Artists at the same booth share a stop.
 
 ## Back up or move your data
 
@@ -30,7 +30,7 @@ On Windows, run the build and checks, then install Preview on a connected device
 .\scripts\android.ps1 installPreview
 ```
 
-On other platforms, use `./gradlew` with the same task names. Preview uses an optimized build with debug signing and supports simulated navigation. Release disables simulated positioning. [Build configuration](app/build.gradle.kts)
+On other platforms, use `./gradlew` with the same task names. Preview uses an optimized build with debug signing. Use Android Studio’s emulator location controls to test a route. [Build configuration](app/build.gradle.kts)
 
 ## Further reading
 

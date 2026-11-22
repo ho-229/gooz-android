@@ -1,11 +1,5 @@
 package app.gooz.android
 
-import app.gooz.android.data.VisitStatus
-import app.gooz.android.data.VisitPriority
-import app.gooz.android.data.TourHistory
-import app.gooz.android.data.TourStop
-import app.gooz.android.data.TourPlan
-
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
@@ -16,7 +10,12 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.gooz.android.map.*
+import app.gooz.android.data.TourHistory
+import app.gooz.android.data.TourPlan
+import app.gooz.android.data.TourStop
+import app.gooz.android.data.VisitPriority
+import app.gooz.android.data.VisitStatus
+import app.gooz.android.map.tour.TourPanel
 import app.gooz.android.ui.theme.GoozTheme
 import org.junit.Assert.*
 import org.junit.Rule

@@ -1,14 +1,16 @@
 package app.gooz.android
 
-import app.gooz.android.data.encodeBoothLocations
+import app.gooz.android.analysis.*
 import app.gooz.android.data.BoothCorrection
 import app.gooz.android.data.BoothLocation
-
-import app.gooz.android.analysis.*
+import app.gooz.android.data.encodeBoothLocations
 import app.gooz.android.map.*
+import app.gooz.android.map.booths.*
+import app.gooz.android.map.render.BoothAvatar
+import app.gooz.android.map.render.boothAvatars
+import app.gooz.android.map.routing.tourCandidates
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
 
 class BoothLocationTest {
     @Test fun genericMentionsNeverHideAnAddressOrCreateAnotherAttendanceDay() {

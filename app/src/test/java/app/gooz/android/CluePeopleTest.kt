@@ -1,7 +1,6 @@
 package app.gooz.android
 
-import app.gooz.android.analysis.AccountProfile
-import app.gooz.android.map.cluePeople
+import app.gooz.android.map.booths.cluePeople
 import org.junit.Assert.*
 import org.junit.Test
 

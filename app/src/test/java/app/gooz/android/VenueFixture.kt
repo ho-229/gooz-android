@@ -1,7 +1,6 @@
 package app.gooz.android
 
 import app.gooz.android.map.VenueMap
-
 import java.io.File
 
 internal val generatedMaps = File(checkNotNull(System.getProperty("gooz.testMaps")))

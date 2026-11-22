@@ -2,12 +2,13 @@ package app.gooz.android
 
 import app.gooz.android.analysis.*
 import app.gooz.android.data.*
-import app.gooz.android.map.*
+import app.gooz.android.map.booths.MapMatching
+import app.gooz.android.map.booths.displayBoothClues
+import app.gooz.android.map.booths.venueProfiles
+import java.time.Instant
 import org.json.*
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
-import java.time.Instant
 
 class LlmCalendarTest {
     private val venue = fixtureVenue("c109")

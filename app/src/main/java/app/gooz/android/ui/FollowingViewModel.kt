@@ -1,32 +1,35 @@
 package app.gooz.android.ui
 
-import app.gooz.android.R
-import app.gooz.android.i18n.*
 import android.app.Application
-import androidx.core.content.ContextCompat
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import app.gooz.android.R
 import app.gooz.android.analysis.*
-import app.gooz.android.map.*
 import app.gooz.android.data.*
+import app.gooz.android.i18n.*
+import app.gooz.android.map.*
+import app.gooz.android.map.booths.venueProfiles
+import app.gooz.android.map.rules.EditionVocabulary
+import app.gooz.android.map.rules.EventRules
 import app.gooz.android.transfer.*
-import org.json.JSONObject
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 data class ImportPreview(val received: Int, val result: MergeResult, val transferId: String? = null)
 data class LanReceiveState(val address: String = "", val code: String = "", val paired: Boolean = false, val message: UiText = UiText(R.string.text_starting_receiver))

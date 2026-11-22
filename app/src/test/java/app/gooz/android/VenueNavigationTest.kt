@@ -1,7 +1,7 @@
 package app.gooz.android
 
-import app.gooz.android.map.*
 import app.gooz.android.i18n.UiText
+import app.gooz.android.map.routing.*
 import org.junit.Assert.*
 import org.junit.Test
 

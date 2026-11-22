@@ -10,33 +10,36 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
-import org.hamcrest.Matcher
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.geojson.Point
-import org.maplibre.geojson.LineString
-import app.gooz.android.analysis.AccountProfile
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import app.gooz.android.data.*
 import app.gooz.android.map.*
+import app.gooz.android.map.routing.*
+import app.gooz.android.map.tour.navigationDistance
+import app.gooz.android.ui.LocalPlannerPreferences
 import app.gooz.android.ui.theme.GoozTheme
+import java.io.File
+import java.time.Instant
+import org.hamcrest.Matcher
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.time.Instant
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
 
 @RunWith(AndroidJUnit4::class)
 class TourIntegrationTest {
+    private val device = TestPositionFeed()
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val prefs = instrumentation.targetContext.getSharedPreferences("tour-integration-only", 0)
@@ -88,7 +91,7 @@ class TourIntegrationTest {
         fun asset(name: String) = instrumentation.targetContext.assets.open("maps/packages/c108/$name").bufferedReader().use { it.readText() }
         val venue = fixtureVenue("c108")
         val navigator = VenueNavigator.parse(asset("navigation.json"), venue)
-        val draft = DebugRouteGeometry.parse(asset("routing-draft.json"), venue)
+        val draft = RouteGeometry.parse(asset("routing-draft.json"), venue)
         val origin = draft.node(navigator.byId.getValue("east7@1F")).point
         // Load the origin tile even when camera follow has moved to a later stop.
         native { it.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(origin.y, origin.x), 17.0)) }
@@ -102,14 +105,62 @@ class TourIntegrationTest {
             if (allWalked) assertTrue("At the final stop the whole session becomes history", traces.none { it.getBooleanProperty("active") })
         }
     }
-    @Test fun simulationContinuesWhileBrowsingAnotherTab() {
+    @Test fun tourFromEastParkingKeepsTicketEntranceAndAdvancesToNextBooth() {
+        val pack = device.venue
+        val here = TourLocation(PlanPoint(139.7991, 35.6355), "1F")
+        val plan = TourPlan().chooseAdmission(pack.map.admissions.single { it.id == "AM_EAST" }).add("東W-48").add("東W-47")
+        prefs.edit().clear().putString("C108-1", plan.encode()).commit()
+        device.at(here.point, here.level)
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
+        } }
+        compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        if (compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
+            compose.onNodeWithTag("drawer-toggle").performClick()
+        scrollTo("tour-start")
+        compose.onNodeWithTag("tour-start").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("按现场标识走到地图标出的步道").fetchSemanticsNodes().isNotEmpty() }
+        val path = pack.draft!!.fromLocation(pack.navigator, here, "東W-48", 1, plan.entryId)
+        device.walk(TrackedRoute(path), compose::waitForIdle)
+        compose.waitUntil(15_000) { this.plan().resumeId == "東W-48" }
+    }
+
+    @Test fun indoorDetourOnSecondLegReplansFromNewAisle() {
+        val pack = device.venue
+        val geometry = requireNotNull(pack.draft)
+        val entrance = geometry.node(pack.navigator.byId.getValue("east7@1F"))
+        val start = TourLocation(entrance.point, entrance.level)
+        device.at(start.point, start.level)
+        val itinerary = TourPlan().add("東W-48").add("東W-47")
+        prefs.edit().clear().putString("C108-1", itinerary.encode()).commit()
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
+        } }
+        compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        if (compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
+            compose.onNodeWithTag("drawer-toggle").performClick()
+        scrollTo("tour-start")
+        compose.onNodeWithTag("tour-start").performClick()
+        device.walk(TrackedRoute(geometry.fromLocation(pack.navigator, start, "東W-48", 1)), compose::waitForIdle)
+        compose.waitUntil(15_000) { plan().resumeId == "東W-48" }
+        repeat(3) { device.at(start.point, start.level); compose.waitForIdle() }
+        val detour = TrackedRoute(geometry.fromLocation(pack.navigator, start, "東W-47", 1))
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText(app.gooz.android.i18n.Strings(compose.activity)[R.string.text_remaining, navigationDistance(detour.length)]).fetchSemanticsNodes().isNotEmpty()
+        }
+        device.walk(detour, compose::waitForIdle)
+        compose.waitUntil(15_000) { plan().resumeId == "東W-47" }
+    }
+
+    @Test fun positioningContinuesWhileBrowsingAnotherTab() {
+        device.atNode("entrance@2F")
         prefs.edit().clear().putString("C108-1", TourPlan("entrance@2F").add("東W-48").encode()).commit()
         if (InstrumentationRegistry.getArguments().getString("mapOrientation") == "landscape") {
             compose.runOnUiThread { compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
         }
-        compose.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}) }
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         if (compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) compose.onNodeWithTag("drawer-toggle").performClick()
@@ -127,6 +178,8 @@ class TourIntegrationTest {
         compose.onNodeWithTag("drawer-following").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
         compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithText("打开关注列表").assertIsDisplayed()
+        device.at(PlanPoint(before!!.x + .00003, before!!.y), "2F")
+        compose.mainClock.advanceTimeBy(500)
         native { assertTrue("Location keeps advancing on the following tab", point(it).distanceTo(before!!) > .2) }
         compose.onNodeWithTag("drawer-search").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
         compose.mainClock.advanceTimeBy(500)
@@ -138,10 +191,10 @@ class TourIntegrationTest {
         compose.onNodeWithTag("drawer-tour").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
         compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithTag("navigation-destination").assertTextContains("東W-48", substring = true)
-        compose.onNodeWithTag("simulation-pause").assertTextContains("暂停模拟")
     }
 
-    @Test fun plazaRouteStaysVisibleWhileStationaryPausedAndRestored() {
+    @Test fun plazaRouteStaysVisibleWhileStationaryAndRestored() {
+        device.atNode("plaza@1F")
         val initial = TourPlan("plaza@1F").add("東イ-14").add("東エ-38").add("東C-17")
         prefs.edit().clear().putString("C108-1", initial.encode()).commit()
         if (InstrumentationRegistry.getArguments().getString("mapOrientation") == "landscape") {
@@ -149,8 +202,8 @@ class TourIntegrationTest {
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
         }
         val restore = StateRestorationTester(compose)
-        restore.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}) }
+        restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.waitUntil(20_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
@@ -164,14 +217,6 @@ class TourIntegrationTest {
         val firstGuidanceMs = android.os.SystemClock.elapsedRealtime() - startedAt
         File(instrumentation.targetContext.getExternalFilesDir("test-artifacts"), "first-tour-start-${compose.activity.resources.configuration.orientation}.txt")
             .writeText("First guidance after click: $firstGuidanceMs ms\n")
-        compose.waitUntil(3_000) {
-            compose.onAllNodesWithTag("navigation-floor-progress").fetchSemanticsNodes().any {
-                it.config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo].current > 0f
-            }
-        }
-        if (compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) compose.onNodeWithTag("drawer-toggle").performClick()
-        compose.onNodeWithTag("simulation-pause").performClick()
-        if (compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) compose.onNodeWithTag("drawer-toggle").performClick()
         compose.onNodeWithTag("navigation-maneuver").assertTextEquals("1F → 2F")
         fun remaining() = compose.onNodeWithTag("navigation-remaining").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text]
         val paused = remaining()
@@ -194,8 +239,7 @@ class TourIntegrationTest {
         shot("stationary-plaza-navigation")
         // Restoring recreates the native style while the position source remains paused.
         restore.emulateSavedInstanceStateRestore()
-        compose.waitUntil(25_000) { compose.onAllNodesWithTag("simulation-pause").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("simulation-pause").assertTextContains("继续模拟")
+        compose.waitUntil(25_000) { compose.onAllNodesWithTag("navigation-maneuver").fetchSemanticsNodes().isNotEmpty() }
         assertRouteVisible()
         compose.onNodeWithTag("navigation-overview").assertDoesNotExist()
         compose.onNodeWithTag("navigation-recenter").performClick()
@@ -204,14 +248,15 @@ class TourIntegrationTest {
     }
 
     @Test fun wholeLoopRendersWithOrderedGradientWithoutAnOverviewMode() {
+        device.atNode("east7@1F")
         val initial = TourPlan("east7@1F").add("東W-48").add("東A-01").add("東W-47").add("東A-02")
         prefs.edit().clear().putString("C108-1", initial.encode()).commit()
         if (InstrumentationRegistry.getArguments().getString("mapOrientation") == "landscape") {
             compose.runOnUiThread { compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
         }
-        compose.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}) }
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         native { map ->
@@ -237,21 +282,21 @@ class TourIntegrationTest {
         prefs.edit().clear().commit()
         val now = Instant.parse("2026-08-01T00:00:00Z")
         val profile = testProfile(Account(Platform.X, "day-one-only", null, "画师", "C108 東N01a", now, now, setOf("test")))
-        compose.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(listOf(profile), null, 1, {}, {}) }
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(listOf(profile), null, 1, {}, {}, devicePosition = device::Connect) }
         } }
         compose.waitUntil(20_000) { compose.onAllNodesWithTag("drawer-tour").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-tour").performClick()
-        compose.waitUntil(20_000) { compose.onAllNodesWithText("包含 1 个未注明参展日期的摊位").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodesWithTag("tour-include-undated").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("map-options").performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("map-day-2") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("map-day-2").performClick()
-        compose.onNodeWithTag("map-options").assertTextContains("C108 · 第 2 天")
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("包含 1 个未注明参展日期的摊位").fetchSemanticsNodes().isEmpty() }
-        scrollTo("tour-generate")
-        compose.onNodeWithTag("tour-generate").assertIsNotEnabled()
+        compose.onNodeWithTag("map-options").assertTextContains("第 2 天", substring = true)
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("tour-include-undated").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("tour-generate").assertDoesNotExist()
     }
     @Test fun buildEditSaveAndNavigateAVisitListWithoutChangingLabelsIntoOrder() {
+        device.atNode("east7@1F")
         prefs.edit().clear().putString("C108-1", TourPlan("east7@1F").encode()).commit()
         if (InstrumentationRegistry.getArguments().getString("mapOrientation") == "landscape") {
             compose.runOnUiThread { compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
@@ -262,8 +307,8 @@ class TourIntegrationTest {
             testProfile(Account(if (i == 3) Platform.PIXIV else Platform.X, "$i", null, "画师 $i", "C108 1日目 $booth", now, now, setOf("test")))
         }
         val restore = StateRestorationTester(compose)
-        restore.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(profiles, null, 1, {}, {}) }
+        restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(profiles, null, 1, {}, {}, devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-generate") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-tour").performClick()
@@ -291,12 +336,11 @@ class TourIntegrationTest {
         assertEquals(order, plan().stops.map { it.tableId })
         compose.onNodeWithTag("map-options").performClick()
         compose.onNodeWithTag("map-day-2").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("tour-entries").fetchSemanticsNodes().isNotEmpty() }
-        scrollTo("tour-start")
-        compose.onNodeWithTag("tour-start").assertIsNotEnabled()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("tour-setup").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("tour-start").assertDoesNotExist()
         compose.onNodeWithTag("map-options").performClick()
         compose.onNodeWithTag("map-day-1").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("tour-entries").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("tour-current-location").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(order, plan().stops.map { it.tableId })
         scrollTo("tour-stop-$second")
         shot("tour-list")
@@ -320,18 +364,16 @@ class TourIntegrationTest {
         compose.onNodeWithTag("tour-stop-$second").assertIsDisplayed()
         shot("tour-live-itinerary")
         compose.onNodeWithTag("tour-navigation-list").performScrollToIndex(0)
-        compose.onNodeWithTag("simulation-options").performClick()
-        compose.onNodeWithTag("simulation-speed-20").performClick()
+        val venue = device.venue
+        val start = venue.draft!!.node(venue.navigator.byId.getValue("east7@1F"))
+        val legs = TourPlanner(venue.map, venue.navigator, venue.draft!!).prepare(plan(), 1, TourLocation(start.point, start.level))!!.legs
+        device.walk(legs.first(), compose::waitForIdle)
         compose.waitUntil(30_000) { plan().resumeId != null }
         assertEquals(VisitStatus.PENDING, plan().stops.first().status)
         compose.onNodeWithTag("tour-next").assertDoesNotExist()
         compose.waitUntil(20_000) { compose.onAllNodesWithTag("navigation-destination").fetchSemanticsNodes().any { node ->
             node.config[androidx.compose.ui.semantics.SemanticsProperties.Text].any { it.text.contains(order[1]) || it.text.contains(order[2]) }
         } }
-        // Freeze immediately after the next target appears: at 20x a short remaining
-        // leg can finish before a separate scroll/assert and legitimately hide the controls.
-        compose.onNodeWithTag("simulation-pause").performClick()
-        compose.onNodeWithTag("simulation-speed-20").assertIsSelected()
         assertOriginalTrailRemains()
         val destination = compose.onNodeWithTag("navigation-destination").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text]
         compose.onNodeWithTag("tour-navigation-list").performScrollToNode(hasTestTag("tour-inspect-$second"))
@@ -342,7 +384,6 @@ class TourIntegrationTest {
         shot("tour-inspect-booth")
         compose.onNodeWithTag("booth-return-navigation").performScrollTo().performClick()
         compose.onNodeWithTag("tour-navigation-list").performScrollToIndex(0)
-        compose.onNodeWithTag("simulation-pause").assertTextContains("继续模拟")
         assertEquals(destination, compose.onNodeWithTag("navigation-destination").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text])
         compose.onNodeWithTag("drawer-following").performClick()
         compose.onNodeWithText("打开关注列表").assertIsDisplayed()
@@ -350,7 +391,6 @@ class TourIntegrationTest {
         compose.onNodeWithTag("drawer-search").performClick()
         compose.onNodeWithTag("booth-search-toggle").assertIsDisplayed()
         compose.onNodeWithTag("drawer-tour").performClick()
-        compose.onNodeWithTag("simulation-pause").assertTextContains("继续模拟")
         assertEquals(destination, compose.onNodeWithTag("navigation-destination").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text])
         compose.onNodeWithTag("tour-navigation-list").performScrollToNode(hasTestTag("tour-priority-label-$second"))
         compose.onNodeWithTag("tour-priority-label-$second").assertTextEquals("必去")
@@ -358,11 +398,9 @@ class TourIntegrationTest {
         shot("navigation-tabs-and-priority")
         val saved = plan()
         restore.emulateSavedInstanceStateRestore()
-        compose.waitUntil(20_000) { compose.onAllNodesWithTag("simulation-pause").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("simulation-pause").assertTextContains("继续模拟")
+        compose.waitUntil(20_000) { compose.onAllNodesWithTag("navigation-maneuver").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(saved, plan())
         assertOriginalTrailRemains()
-        compose.onNodeWithTag("simulation-speed-20").assertIsSelected()
         compose.onNodeWithTag("navigation-recenter").performClick()
         assertPositionVisible()
         shot("tour-auto-next-stop")
@@ -371,7 +409,7 @@ class TourIntegrationTest {
             assertTrue(traces.isNotEmpty())
             assertTrue("The remaining tour must be colored", traces.any { it.getBooleanProperty("active") })
         }
-        compose.onNodeWithTag("simulation-pause").performClick()
+        legs.drop(1).forEach { device.walk(it, compose::waitForIdle) }
         compose.waitUntil(50_000) { compose.onAllNodesWithTag("tour-progress").fetchSemanticsNodes().any { node ->
             node.config[androidx.compose.ui.semantics.SemanticsProperties.Text].any { it.text.contains("本轮路线已走完") }
         } }

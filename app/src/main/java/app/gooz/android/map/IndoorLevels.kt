@@ -2,6 +2,7 @@ package app.gooz.android.map
 
 import app.gooz.android.R
 import app.gooz.android.i18n.*
+import app.gooz.android.map.routing.*
 import org.json.JSONObject
 
 data class IndoorLevel(val id: String, val label: String)

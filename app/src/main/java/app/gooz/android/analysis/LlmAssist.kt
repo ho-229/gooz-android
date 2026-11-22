@@ -2,13 +2,14 @@ package app.gooz.android.analysis
 
 import app.gooz.android.data.Account
 import app.gooz.android.map.*
+import app.gooz.android.map.booths.*
+import app.gooz.android.map.rules.BoothSyntax
 import app.gooz.android.network.*
-import org.json.JSONArray
-import org.json.JSONObject
 import java.net.URI
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.time.LocalDate
+import org.json.JSONObject
 
 internal data class LlmConfig(val baseUrl: String = "", val apiKey: String = "", val model: String = "") {
     val configured: Boolean get() = runCatching { endpoint() }.isSuccess

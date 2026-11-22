@@ -87,7 +87,7 @@ internal class UserBackup private constructor(val accounts: List<Account>, priva
 }
 
 internal class UserBackupStore(context: Context, private val repository: AccountRepository) {
-    private val prefs = context.getSharedPreferences("tour-plans-v1", Context.MODE_PRIVATE)
+    private val prefs = context.plannerPreferences()
     private val pending = AtomicFile(File(context.filesDir, "pending-user-restore.json"))
     fun snapshot() = UserBackup.capture(repository.load(), prefs.all)
 

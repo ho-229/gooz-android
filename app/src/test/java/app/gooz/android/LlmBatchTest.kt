@@ -2,18 +2,15 @@ package app.gooz.android
 
 import app.gooz.android.analysis.*
 import app.gooz.android.data.*
-import app.gooz.android.map.VenueMap
 import app.gooz.android.network.*
 import app.gooz.android.transfer.LanHttpServer
+import java.net.InetAddress
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
-import java.net.InetAddress
-import java.net.SocketTimeoutException
-
 class LlmBatchTest {
     private val venue = fixtureVenue("c109")
     private fun accounts(count: Int) = (0 until count).map { account().copy(platformUserId = "$it", displayName = "C109 1日目 西あ31ab", bio = "", pinnedPosts = emptyList()) }

@@ -1,13 +1,13 @@
 package app.gooz.android
 
-import android.graphics.Bitmap
-import android.graphics.RectF
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.view.View
+import android.graphics.Bitmap
+import android.graphics.RectF
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
-import android.os.SystemClock
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
@@ -19,12 +19,13 @@ import androidx.test.espresso.ViewAction
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.gooz.android.analysis.AccountProfile
 import app.gooz.android.data.Account
 import app.gooz.android.data.Platform
-import app.gooz.android.map.VenueMap
 import app.gooz.android.map.VenueMapScreen
 import app.gooz.android.ui.theme.GoozTheme
+import java.io.File
+import java.time.Instant
+import kotlin.math.*
 import org.hamcrest.Matcher
 import org.junit.Assert.*
 import org.junit.Rule
@@ -33,9 +34,6 @@ import org.junit.runner.RunWith
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
-import java.io.File
-import java.time.Instant
-import kotlin.math.*
 
 @RunWith(AndroidJUnit4::class)
 class VenueMapIntegrationTest {

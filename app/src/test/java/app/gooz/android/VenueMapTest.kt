@@ -1,13 +1,9 @@
 package app.gooz.android
 
-import app.gooz.android.analysis.AccountProfile
-import app.gooz.android.analysis.ProfileParser
 import app.gooz.android.data.Platform
-import app.gooz.android.map.MapMatching
-import app.gooz.android.map.VenueMap
+import app.gooz.android.map.booths.MapMatching
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
 
 class VenueMapTest {
     private val venue = fixtureVenue("c107")

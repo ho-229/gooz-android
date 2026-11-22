@@ -12,7 +12,7 @@ val generateMaps by tasks.registering(Exec::class) {
         if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
     )
     inputs.files(fileTree(mapsRepo) {
-        include("tools/package_maps.py", "tools/package_layout.py", "packages/**", "common/*.json",
+        include("tools/package_maps.py", "tools/package_layout.py", "tools/outdoor_walk.py", "tools/map-data/bigsight.osm.gz", "packages/**", "common/*.json",
             "examples/ink-fair/*.json", "reference/c107-*.json")
         exclude("packages/*/manifest.json", "packages/*/extraction-report.json")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -52,7 +52,6 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("boolean", "MOCK_NAVIGATION", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["additionalTestOutputDir"] = "/sdcard/Android/media/app.gooz.android/additional_test_output"
     }
@@ -63,23 +62,25 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
-        debug { buildConfigField("boolean", "MOCK_NAVIGATION", "true") }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
-        // Real-device UX testing needs optimized Compose code while retaining mock navigation.
+        // Real-device UX testing needs optimized Compose code.
         create("preview") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
-            buildConfigField("boolean", "MOCK_NAVIGATION", "true")
         }
     }
 }
 
 dependencies {
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.arcore)
+    implementation(libs.mlkit.japanese)
     implementation(libs.httpcore)
     implementation(libs.okhttp)
     implementation(libs.re2j)

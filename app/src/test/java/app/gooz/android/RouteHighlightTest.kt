@@ -1,9 +1,9 @@
 package app.gooz.android
 
 import app.gooz.android.data.TourPlan
-
-import app.gooz.android.map.*
 import app.gooz.android.i18n.UiText
+import app.gooz.android.map.*
+import app.gooz.android.map.routing.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -101,7 +101,7 @@ class RouteHighlightTest {
     @Test fun c108PlazaHasFullGuidanceBeforeAnyPositionUpdate() {
         val venue = fixtureVenue("c108")
         val navigator = VenueNavigator.parse(fixtureDirectory("c108").resolve("navigation.json").readText(), venue)
-        val geometry = DebugRouteGeometry.parse(fixtureDirectory("c108").resolve("routing-draft.json").readText(), venue)
+        val geometry = RouteGeometry.parse(fixtureDirectory("c108").resolve("routing-draft.json").readText(), venue)
         val route = TourPlanner(venue, navigator, geometry).preview(TourPlan("plaza@1F").add("東イ-14").add("東エ-38").add("東C-17"), 1)!!
         val path = TrackedRoute(route)
         assertTrue(path.segments.first().floorChange)

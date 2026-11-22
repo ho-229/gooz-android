@@ -1,17 +1,31 @@
 package app.gooz.android
 
-import app.gooz.android.map.*
 import app.gooz.android.i18n.UiText
+import app.gooz.android.map.*
+import app.gooz.android.map.position.arTarget
+import app.gooz.android.map.routing.*
+import app.gooz.android.map.tour.NavigationState
 import org.junit.Assert.*
 import org.junit.Test
 
 class RouteTrackingTest {
     private val venue = fixtureVenue("c107")
     private val navigator = VenueNavigator.parse(fixtureDirectory("c107").resolve("navigation.json").readText(), venue)
-    private val draft = DebugRouteGeometry.parse(fixtureDirectory("c107").resolve("routing-draft.json").readText(), venue)
+    private val draft = RouteGeometry.parse(fixtureDirectory("c107").resolve("routing-draft.json").readText(), venue)
     private fun route(origin: String, destination: String, node: String? = null): TrackedRoute {
         val session = GuideSession().begin(destination, 1, node ?: navigator.targets(venue, destination).singleOrNull()?.id).chooseOrigin(origin)
         return TrackedRoute(draft.complete(navigator.plan(venue, session).route!!))
+    }
+
+    @Test fun arArrowFollowsTheRouteAndStopsAtFloorChanges() {
+        val path = route("south@4F", "東Z-56")
+        val segment = path.segments.first { !it.floorChange && it.length > 7 }
+        val progress = RouteProgress(metres = segment.start, level = segment.level, lastTime = 1000)
+        val target = requireNotNull(path.arTarget(progress))
+        assertTrue(target.point.distanceTo(path.pointAt(segment.start + 6)) < .01)
+        val transfer = path.segments.first { it.floorChange }
+        assertNull(path.arTarget(progress.copy(metres = transfer.start, level = transfer.level)))
+        assertNull(path.arTarget(progress.copy(offRouteSamples = 3)))
     }
 
     @Test fun realDataRoutesAdvanceAndArriveWithoutManualStepEvents() {
@@ -70,6 +84,53 @@ class RouteTrackingTest {
         assertEquals(path.length - 80, path.remaining(RouteProgress(metres = 80.0)), .01)
     }
 
+    @Test fun sparseFixAcrossCornerSnapsAndKeepsWholeWalkedTurn() {
+        val a = GuideNode("a", null, UiText("a"), "1F", PlanPoint(139.79, 35.63))
+        val corner = PlanPoint(a.point.x, a.point.y + .0004)
+        val b = a.copy(id = "b", point = PlanPoint(a.point.x + .001, corner.y))
+        val path = TrackedRoute(GuideRoute(a, b, listOf(GuideStep(a, b, GuideKind.WALK, UiText(""), listOf(a.point, corner, b.point))), 1))
+        val start = path.update(path.initial(), NavigationFix(a.point, "1F", 0.0, 1000))
+        val end = path.update(start, NavigationFix(PlanPoint(a.point.x + .0005, corner.y + .00016), "1F", 0.0, 2000))
+        assertEquals(0, end.offRouteSamples)
+        assertEquals(corner.y, end.point!!.y, .0000001)
+        val stroke = path.highlight.strokes(path.highlight.traces(end.metres)).single { !it.active }
+        assertEquals(a.point, stroke.points.first())
+        assertTrue(corner in stroke.points)
+        assertTrue(end.point.distanceTo(stroke.points.last()) < .01)
+    }
+
+    @Test fun indoorDetourHistoryFollowsConnectedAisles() {
+        val destination = route("east8@1F", "東W-56")
+        val from = TourLocation(destination.pointAt(destination.length * .5), "1F")
+        val to = TourLocation(destination.pointAt(destination.length), "1F")
+        val link = requireNotNull(draft.trailBetween(from, to))
+        assertEquals(from.point, link.points.first())
+        assertEquals(to.point, link.points.last())
+        val tables = venue.tables.filter { it.routingArea == venue.byId.getValue("東W-56").routingArea }
+        for ((a,b) in link.points.zipWithNext()) {
+            val count = (a.distanceTo(b) / .25).toInt().coerceAtLeast(1)
+            for (i in 0..count) assertFalse(tables.any { inside(a.interpolate(b, i.toDouble()/count), it.polygon) })
+        }
+        assertNull(draft.trailBetween(from, to.copy(level = "4F")))
+    }
+
+    @Test fun noisyFixesDisplayOnRouteUntilDeviationPersists() {
+        val start = GuideNode("a", null, UiText("a"), "1F", PlanPoint(139.79, 35.63))
+        val end = start.copy(id = "b", point = PlanPoint(139.79, 35.631))
+        val path = TrackedRoute(GuideRoute(start, end, listOf(GuideStep(start, end, GuideKind.WALK, UiText(""))), 1))
+        val fix = NavigationFix(PlanPoint(139.79005, 35.63015), "1F", 90.0, 1_000)
+        val matched = path.update(path.initial(), fix)
+        assertEquals(start.point.x, matched.point!!.x, 1e-8)
+        assertEquals(fix.point.y, matched.point.y, 1e-8)
+        val away = fix.copy(point = PlanPoint(139.7904, fix.point.y))
+        var progress = path.update(matched, away.copy(timeMillis = 2_000))
+        assertEquals(matched.point, progress.point)
+        progress = path.update(progress, away.copy(timeMillis = 3_000))
+        progress = path.update(progress, away.copy(timeMillis = 4_000))
+        assertTrue(progress.offRoute)
+        assertEquals(away.point, progress.point)
+    }
+
     @Test fun crossingGeometryCannotJumpToMuchLaterSegment() {
         val a = GuideNode("a", null, UiText("a"), "1F", PlanPoint(139.79, 35.63))
         val points = listOf(a.point, PlanPoint(139.79, 35.632), PlanPoint(139.792, 35.632), PlanPoint(139.792, 35.63), a.point, PlanPoint(139.789, 35.63))
@@ -112,9 +173,9 @@ class RouteTrackingTest {
         return result
     }
 
-    @Test fun savedPlaybackRestoresDistancePauseSpeedAndCameraMode() {
-        val old = NavigationPlayback(42.0, RouteProgress(40.0, 2, PlanPoint(139.79, 35.63), "2F", 90.0), false, 20, false)
-        assertEquals(old, NavigationPlayback.decode(old.encode()))
+    @Test fun savedNavigationRestoresProgressAndCameraMode() {
+        val old = NavigationState(RouteProgress(40.0, 2, PlanPoint(139.79, 35.63), "2F", 90.0), follow = false)
+        assertEquals(old, NavigationState.decode(old.encode()))
     }
 
     @Test fun everyPublishedTableHasAConnectedDraftApproach() {

@@ -1,21 +1,21 @@
 package app.gooz.android
 
 import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import app.gooz.android.i18n.AppLanguage
+import app.gooz.android.map.loadStartupMap
+import app.gooz.android.ui.FollowingViewModel
+import app.gooz.android.ui.GoozApp
+import app.gooz.android.ui.theme.GoozTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import app.gooz.android.map.loadStartupMap
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import app.gooz.android.ui.GoozApp
-import app.gooz.android.ui.FollowingViewModel
-import app.gooz.android.ui.theme.GoozTheme
-import app.gooz.android.i18n.AppLanguage
 
 class MainActivity : AppCompatActivity() {
     private var contentReady = false

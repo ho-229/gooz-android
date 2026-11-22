@@ -2,10 +2,12 @@ package app.gooz.android.analysis
 
 import app.gooz.android.data.Account
 import app.gooz.android.map.*
-import org.json.JSONObject
+import app.gooz.android.map.rules.EditionVocabulary
+import app.gooz.android.map.rules.literalWords
 import java.text.Normalizer
 import java.time.LocalDate
 import java.time.ZoneId
+import org.json.JSONObject
 
 /** Trusted calendar metadata; the model supplies the semantic judgment and a verifiable citation. */
 internal data class LlmCalendar(val event: String, val previousEnd: LocalDate?, val start: LocalDate, val end: LocalDate, val timeZone: String, val vocabulary: EditionVocabulary) {

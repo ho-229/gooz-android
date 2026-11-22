@@ -3,14 +3,15 @@ package app.gooz.android.analysis
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import app.gooz.android.data.plannerPreferences
 import app.gooz.android.map.*
+import app.gooz.android.transfer.LanCrypto
+import java.io.File
 import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import org.json.JSONObject
-import app.gooz.android.transfer.LanCrypto
-import android.util.AtomicFile
-import java.io.File
 
 internal class LlmStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("llm-assist", 0)
@@ -25,7 +26,7 @@ internal class LlmStore(private val context: Context) {
         catch (error: Throwable) { reportFile.failWrite(stream); throw error }
     }
     fun manuallyEdited(profile: AccountProfile, venue: VenueMap): Boolean = runCatching {
-        val json = JSONObject(context.getSharedPreferences("tour-plans-v1", 0).getString("${venue.event}-booth-locations-by-day", "{}").orEmpty())
+        val json = JSONObject(context.plannerPreferences().getString("${venue.event}-booth-locations-by-day", "{}").orEmpty())
         json.has(profile.account.key)
     }.getOrDefault(false)
     private fun key(): SecretKey {

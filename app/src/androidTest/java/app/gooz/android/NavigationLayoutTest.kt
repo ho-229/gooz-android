@@ -1,8 +1,5 @@
 package app.gooz.android
 
-import app.gooz.android.data.TourStop
-import app.gooz.android.data.TourPlan
-
 import android.graphics.Bitmap
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -15,20 +12,24 @@ import androidx.test.espresso.ViewAction
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.gooz.android.data.TourPlan
+import app.gooz.android.data.TourStop
 import app.gooz.android.map.*
+import app.gooz.android.ui.LocalPlannerPreferences
 import app.gooz.android.ui.theme.GoozTheme
+import java.io.File
 import org.hamcrest.Matcher
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import java.io.File
+import org.maplibre.android.maps.MapView
 
 @RunWith(AndroidJUnit4::class)
 class NavigationLayoutTest {
+    private val device = TestPositionFeed()
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
@@ -47,8 +48,8 @@ class NavigationLayoutTest {
         val plan = TourPlan(stops = stops).chooseAdmission(fixtureVenue("c108").admissions.single { it.id == "AM_WEST" })
         prefs.edit().clear().putString("C109-1", plan.encode()).commit()
         compose.setContent {
-            CompositionLocalProvider(LocalTourPreferences provides prefs) {
-                GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c109") }
+            CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+                GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c109", devicePosition = device::Connect) }
             }
         }
         compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("venue-map") and SemanticsMatcher.expectValue(
@@ -57,8 +58,7 @@ class NavigationLayoutTest {
         compose.onNodeWithTag("tour-panel").performScrollToNode(hasTestTag("tour-start"))
         compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("tour-start").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("simulation-pause").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("simulation-pause").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("navigation-maneuver").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("app-settings").assertDoesNotExist()
         compose.onNodeWithTag("tour-inspect-${stops.first().tableId}").assertIsDisplayed()
         shot("navigation-pinned")

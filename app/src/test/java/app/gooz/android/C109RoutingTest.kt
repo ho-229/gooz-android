@@ -1,6 +1,7 @@
 package app.gooz.android
 
 import app.gooz.android.map.*
+import app.gooz.android.map.routing.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -9,7 +10,7 @@ class C109RoutingTest {
         private fun asset(name: String) = fixtureDirectory("c109").resolve("$name.json").readText()
         private val venue = fixtureVenue("c109")
         private val navigator = VenueNavigator.parse(asset("navigation"), venue)
-        private val draft = DebugRouteGeometry.parse(asset("routing-draft"), venue)
+        private val draft = RouteGeometry.parse(asset("routing-draft"), venue)
     }
     @Test fun everyC109TableFitsItsHallAndHasAReachableApproach() {
         val failures = mutableListOf<String>()

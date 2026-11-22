@@ -1,11 +1,13 @@
 package app.gooz.android.map
 
-import app.gooz.android.analysis.AccountProfile
-import app.gooz.android.analysis.ClueContext
-import org.json.JSONArray
-import org.json.JSONObject
+import app.gooz.android.map.routing.NavigationFix
+import app.gooz.android.map.routing.distanceTo
+import app.gooz.android.map.rules.EditionVocabulary
+import app.gooz.android.map.rules.EventRules
 import java.text.Normalizer
 import kotlinx.serialization.Serializable
+import org.json.JSONArray
+import org.json.JSONObject
 
 @Serializable
 data class PlanPoint(val x: Double, val y: Double)
@@ -50,7 +52,11 @@ data class VenueMap(val event: String, val halls: List<VenueHall>, val tables: L
         if (left.isNullOrBlank() || right.isBlank()) return false
         return addressKey(left) == addressKey(right) || resolve(left, day)?.let { it == resolve(right, day) } == true
     }
-    fun dayLabel(day: Int) = dates.getOrNull(day - 1)?.split('-')?.let { "${it[1].toInt()}/${it[2].toInt()} 第${listOf("一", "二", "三", "四", "五", "六", "七").getOrNull(day - 1) ?: day}天" } ?: "第 $day 天"
+    internal fun mayContain(reading: NavigationFix): Boolean {
+        val point = reading.point
+        val nearest = PlanPoint(point.x.coerceIn(bounds[0], bounds[2]), point.y.coerceIn(bounds[1], bounds[3]))
+        return point.distanceTo(nearest) <= reading.accuracyMetres
+    }
     fun contains(point: PlanPoint) = point.x in bounds[0]..bounds[2] && point.y in bounds[1]..bounds[3]
     companion object {
         fun load(read: (String) -> String) = parse(read("venue.json"), read("event.json"))
@@ -99,22 +105,3 @@ private fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
 private fun JSONArray.points() = (0 until length()).map { getJSONArray(it).let { p -> PlanPoint(p.getDouble(0), p.getDouble(1)) } }
 private fun JSONArray.point() = PlanPoint(getDouble(0), getDouble(1))
 private fun JSONArray.doubles() = (0 until length()).map(::getDouble)
-
-data class MapClue(val profile: AccountProfile, val tableId: String, val day: Int?, val address: String, val excerpt: String,
-    val needsConfirmation: Boolean = false)
-
-object MapMatching {
-    fun clues(profiles: List<AccountProfile>, venue: VenueMap): List<MapClue> = profiles.flatMap { profile ->
-        venue.displayBoothClues(profile.clues).filter { it.event == venue.event && !it.editionExcluded && it.context == ClueContext.DECLARED && it.booth != null }.mapNotNull { clue ->
-            val day = clue.day
-            if (day != null && day !in venue.days) return@mapNotNull null
-            val address = clue.booth ?: return@mapNotNull null
-            val id = if (clue.boothId != null) venue.byId[clue.boothId]?.takeIf { day == null || day in it.days }?.id
-                else venue.resolve(address, day)
-            if (id == null) return@mapNotNull null
-            MapClue(profile, id, day, address, clue.excerpt,
-                needsConfirmation = !clue.reviewed && (day == null || (clue.editionUnspecified && !clue.confirmed)))
-        }.distinctBy { Triple(it.tableId, it.day, it.address) }
-    }
-}
-

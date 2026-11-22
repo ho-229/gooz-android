@@ -4,7 +4,9 @@ import android.content.Intent
 import android.hardware.SensorManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.gooz.android.map.*
+import app.gooz.android.map.position.HeadingStatus
+import app.gooz.android.map.position.SensorHeadingSource
+import app.gooz.android.map.position.headingFromScreenMatrix
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking

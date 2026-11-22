@@ -5,20 +5,20 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
-import app.gooz.android.analysis.AccountProfile
-import app.gooz.android.map.*
-import app.gooz.android.ui.theme.GoozTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import app.gooz.android.data.*
+import app.gooz.android.map.*
+import app.gooz.android.ui.LocalPlannerPreferences
+import app.gooz.android.ui.theme.GoozTheme
+import java.io.File
+import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
-import java.time.Instant
 
 /** Isolated fixture preferences, using the real Activity/window configuration. */
 class BoothEditorWindowTest {
@@ -37,7 +37,7 @@ class BoothEditorWindowTest {
         compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == expected }
         compose.waitUntil(25_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         compose.runOnUiThread { compose.activity.setContent {
-            CompositionLocalProvider(LocalTourPreferences provides prefs) {
+            CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
                 GoozTheme { VenueMapScreen(listOf(artist), null, 1, {}, {}, packageKey = "c109") }
             }
         } }

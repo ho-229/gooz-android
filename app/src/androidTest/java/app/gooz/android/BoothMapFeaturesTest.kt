@@ -12,14 +12,21 @@ import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.platform.app.InstrumentationRegistry
-import app.gooz.android.analysis.AccountProfile
 import app.gooz.android.data.*
 import app.gooz.android.map.*
+import app.gooz.android.map.booths.MapMatching
+import app.gooz.android.map.booths.venueProfiles
+import app.gooz.android.map.render.*
+import app.gooz.android.map.render.GuideOverlay
+import app.gooz.android.map.routing.*
 import app.gooz.android.ui.theme.GoozTheme
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.Instant
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -27,14 +34,11 @@ import org.hamcrest.Matcher
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import org.maplibre.android.maps.*
 import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.maps.*
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.time.Instant
 
 class BoothMapFeaturesTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -117,7 +121,7 @@ class BoothMapFeaturesTest {
                 }; badgeCleared
             }
             shot("booth-map-avatar-confirmed")
-            val geometry = DebugRouteGeometry.parse(asset("routing-draft.json"), venue)
+            val geometry = RouteGeometry.parse(asset("routing-draft.json"), venue)
             val walkingRoute = geometry.between(navigator, "west1@1F", table.id, 1)
             compose.runOnIdle { stops = listOf(TourStop(table.id)); overlay = GuideOverlay(walkingRoute) }
             native { map ->

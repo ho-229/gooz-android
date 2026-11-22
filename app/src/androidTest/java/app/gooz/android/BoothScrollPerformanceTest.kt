@@ -1,7 +1,5 @@
 package app.gooz.android
 
-import app.gooz.android.data.TourPlan
-
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -13,16 +11,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
-import app.gooz.android.analysis.AccountProfile
 import app.gooz.android.data.AccountJson
-import app.gooz.android.map.*
+import app.gooz.android.data.TourPlan
+import app.gooz.android.map.booths.*
 import app.gooz.android.ui.theme.GoozTheme
-import org.json.JSONArray
-import org.json.JSONObject
-import org.junit.Test
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Test
 
 /** Opt-in repeatable scroll trace, separate from Compose's virtual test clock and user data. */
 class BoothScrollPerformanceTest {

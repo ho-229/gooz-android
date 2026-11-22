@@ -1,16 +1,16 @@
 package app.gooz.android
 
-import app.gooz.android.map.*
-import app.gooz.android.analysis.AccountProfile
 import app.gooz.android.data.*
+import app.gooz.android.map.booths.MapMatching
+import app.gooz.android.map.routing.*
+import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Test
-import java.time.Instant
 
 class TourPlanTest {
     private val venue = fixtureVenue("c107")
     private val navigator = VenueNavigator.parse(fixtureDirectory("c107").resolve("navigation.json").readText(), venue)
-    private val geometry = DebugRouteGeometry.parse(fixtureDirectory("c107").resolve("routing-draft.json").readText(), venue)
+    private val geometry = RouteGeometry.parse(fixtureDirectory("c107").resolve("routing-draft.json").readText(), venue)
     private val planner = TourPlanner(venue, navigator, geometry)
 
     @Test fun labelsNeverReorderAndManualOrderSurvivesSaving() {

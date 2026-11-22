@@ -1,7 +1,6 @@
 package app.gooz.android.map
 
 import app.gooz.android.data.TourPlan
-
 import org.json.JSONObject
 
 data class Admission(val id: String, val nodeId: String, val label: String, val days: Set<Int>) {

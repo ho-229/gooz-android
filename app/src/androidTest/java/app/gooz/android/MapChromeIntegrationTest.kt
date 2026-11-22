@@ -1,31 +1,37 @@
 package app.gooz.android
 
-import app.gooz.android.data.VisitPriority
-import app.gooz.android.data.TourPlan
-
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.RectF
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.dp
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.gooz.android.data.TourPlan
+import app.gooz.android.data.VisitPriority
 import app.gooz.android.map.*
+import app.gooz.android.map.render.latLng
+import app.gooz.android.map.routing.NavigationFix
+import app.gooz.android.map.routing.bearingTo
+import app.gooz.android.map.routing.longitudeScale
+import app.gooz.android.ui.LocalPlannerPreferences
 import app.gooz.android.ui.theme.GoozTheme
+import java.io.File
+import kotlin.math.abs
 import org.hamcrest.Matcher
 import org.junit.Assert.*
 import org.junit.Rule
@@ -34,11 +40,10 @@ import org.junit.runner.RunWith
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
-import java.io.File
-import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class MapChromeIntegrationTest {
+    private val device = TestPositionFeed()
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val portrait get() = compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
@@ -75,6 +80,27 @@ class MapChromeIntegrationTest {
         }
     }
 
+    @Test fun reportedAccuracyChangesMapRadiusWithoutMovingRouteProgress() {
+        val center = fixtureVenue("c108").byId.getValue("東W-48").center
+        val sample = androidx.compose.runtime.mutableStateOf<NavigationFix?>(NavigationFix(center, "1F", 0.0, 1, 70.0))
+        compose.setContent { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = { position, _ ->
+            androidx.compose.runtime.LaunchedEffect(sample.value) { position.measurement = sample.value }
+        }) }
+        compose.waitUntil(25_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
+        native { it.moveCamera(CameraUpdateFactory.newLatLngZoom(center.latLng(), 18.0)) }
+        val east = PlanPoint(center.x + 35.0 / longitudeScale(center.y), center.y)
+        fun checkRing(centerInside: Boolean, eastInside: Boolean) = native { map ->
+            fun inside(point: PlanPoint) = map.queryRenderedFeatures(map.projection.toScreenLocation(point.latLng()), "navigation-accuracy").isNotEmpty()
+            assertEquals(centerInside, inside(center))
+            assertEquals(eastInside, inside(east))
+        }
+        checkRing(true, true)
+        compose.runOnIdle { sample.value = sample.value!!.copy(accuracyMetres = 10.0) }
+        checkRing(true, false)
+        compose.runOnIdle { sample.value = null }
+        checkRing(false, false)
+    }
+
     @Test fun tabsStaySelectedControlsDoNotOverlapAndRecenterIsIdempotent() {
         if (InstrumentationRegistry.getArguments().getString("mapOrientation") == "landscape") {
             compose.runOnUiThread { compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
@@ -85,8 +111,8 @@ class MapChromeIntegrationTest {
         val initial = TourPlan(fixtureVenue("c108").admissions.single { it.id == "EARLY_EAST" }.nodeId).chooseAdmission(fixtureVenue("c108").admissions.single { it.id == "EARLY_EAST" }).add("東W-48").add("東A-01").add("東W-47")
             .priority("東W-48", VisitPriority.MUST).priority("東W-47", VisitPriority.OPTIONAL)
         prefs.edit().clear().putString("C108-1", initial.encode()).commit()
-        compose.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) { GoozTheme {
-            VenueMapScreen(emptyList(), null, 1, {}, {}, followingContent = { Text("关注列表", Modifier.testTag("test-following")) })
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) { GoozTheme {
+            VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect, followingContent = { Text("关注列表", Modifier.testTag("test-following")) })
         } } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-tour").assertIsSelected()
@@ -169,7 +195,6 @@ class MapChromeIntegrationTest {
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("navigation-maneuver").fetchSemanticsNodes().isNotEmpty() }
         if (portrait) compose.onNodeWithTag("drawer-toggle").performClick()
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithTag("simulation-pause").performScrollTo().performClick()
         compose.mainClock.advanceTimeBy(500)
         if (portrait) compose.onNodeWithTag("drawer-toggle").performClick()
         compose.mainClock.advanceTimeBy(500)

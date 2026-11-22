@@ -1,6 +1,11 @@
 package app.gooz.android
 
 import app.gooz.android.map.*
+import app.gooz.android.map.position.headingFromScreenMatrix
+import app.gooz.android.map.position.smoothHeading
+import app.gooz.android.map.routing.GuideKind
+import app.gooz.android.map.routing.GuideSession
+import app.gooz.android.map.routing.VenueNavigator
 import org.junit.Assert.*
 import org.junit.Test
 

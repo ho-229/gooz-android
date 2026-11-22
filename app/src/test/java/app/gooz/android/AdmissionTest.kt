@@ -1,11 +1,13 @@
 package app.gooz.android
 
-import app.gooz.android.data.VisitStatus
-import app.gooz.android.data.VisitPriority
 import app.gooz.android.data.TourPlan
-
-import app.gooz.android.map.*
+import app.gooz.android.data.VisitPriority
+import app.gooz.android.data.VisitStatus
 import app.gooz.android.i18n.MapTranslations
+import app.gooz.android.map.*
+import app.gooz.android.map.routing.RouteGeometry
+import app.gooz.android.map.routing.TourPlanner
+import app.gooz.android.map.routing.VenueNavigator
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -30,7 +32,7 @@ class AdmissionTest {
     @Test fun admissionRoutesReachOpenHallsAndKeepTheirFirstPointOutsideExhibitionTables() {
         val venue = fixtureVenue("c108")
         val navigator = VenueNavigator.parse(asset("navigation"), venue)
-        val draft = DebugRouteGeometry.parse(asset("routing-draft"), venue)
+        val draft = RouteGeometry.parse(asset("routing-draft"), venue)
         val planner = TourPlanner(venue, navigator, draft)
         venue.admissions.forEach { admission ->
             val stop = if (admission.nodeId.contains("east")) "東W-48" else venue.tables.first { it.routingArea == "west1" }.id

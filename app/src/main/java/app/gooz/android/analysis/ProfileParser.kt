@@ -1,11 +1,13 @@
 package app.gooz.android.analysis
 
-import app.gooz.android.map.*
 import app.gooz.android.R
-import app.gooz.android.i18n.*
 import app.gooz.android.data.Account
 import app.gooz.android.data.ProfilePost
 import app.gooz.android.data.normalizeText
+import app.gooz.android.i18n.*
+import app.gooz.android.map.rules.BoothSyntax
+import app.gooz.android.map.rules.EditionMention
+import app.gooz.android.map.rules.EditionVocabulary
 import java.util.Locale
 
 enum class ProfileField(val label: UiText) { NAME(UiText(R.string.text_display_name)), BIO(UiText(R.string.text_bio)), PINNED_POST(UiText(R.string.pinned_post)) }

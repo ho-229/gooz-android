@@ -3,29 +3,29 @@ package app.gooz.android
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.gooz.android.analysis.AccountProfile
 import app.gooz.android.data.*
-import app.gooz.android.map.*
+import app.gooz.android.map.booths.*
+import app.gooz.android.ui.LocalPlannerPreferences
 import app.gooz.android.ui.theme.GoozTheme
+import java.io.File
+import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.time.Instant
 
 @RunWith(AndroidJUnit4::class)
 class BoothConfirmationTest {
@@ -70,7 +70,7 @@ class BoothConfirmationTest {
         val profile = testProfile(account)
         val restore = StateRestorationTester(compose)
         var result = profile
-        restore.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) { GoozTheme {
+        restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) { GoozTheme {
             var locations by rememberBoothLocations(venue.event)
             var editing by remember { mutableStateOf(false) }
             val resolved = venueProfiles(listOf(profile), venue, locations).single()
@@ -134,7 +134,7 @@ class BoothConfirmationTest {
         val profile = testProfile(account)
         val restore = StateRestorationTester(compose)
         var actual = emptyList<MapClue>()
-        restore.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) { GoozTheme {
+        restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) { GoozTheme {
             var locations by rememberBoothLocations(venue.event)
             var editing by remember { mutableStateOf(false) }
             val resolved = venueProfiles(listOf(profile), venue, locations).single()

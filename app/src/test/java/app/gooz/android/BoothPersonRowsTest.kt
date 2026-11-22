@@ -1,10 +1,10 @@
 package app.gooz.android
 
-import app.gooz.android.data.VisitPriority
 import app.gooz.android.data.TourStop
-
-import app.gooz.android.analysis.AccountProfile
-import app.gooz.android.map.*
+import app.gooz.android.data.VisitPriority
+import app.gooz.android.map.booths.CluePerson
+import app.gooz.android.map.booths.MapClue
+import app.gooz.android.map.booths.boothPersonRows
 import org.junit.Assert.*
 import org.junit.Test
 

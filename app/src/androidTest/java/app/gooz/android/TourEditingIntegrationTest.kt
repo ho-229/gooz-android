@@ -1,17 +1,13 @@
 package app.gooz.android
 
-import app.gooz.android.data.VisitStatus
-import app.gooz.android.data.VisitPriority
-import app.gooz.android.data.TourPlan
-
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
-import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.espresso.Espresso.onView
@@ -20,8 +16,14 @@ import androidx.test.espresso.ViewAction
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.gooz.android.data.TourPlan
+import app.gooz.android.data.VisitPriority
+import app.gooz.android.data.VisitStatus
 import app.gooz.android.map.*
+import app.gooz.android.map.routing.*
+import app.gooz.android.ui.LocalPlannerPreferences
 import app.gooz.android.ui.theme.GoozTheme
+import java.io.File
 import org.hamcrest.Matcher
 import org.junit.Assert.*
 import org.junit.Rule
@@ -30,7 +32,6 @@ import org.junit.runner.RunWith
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class TourEditingIntegrationTest {
@@ -56,8 +57,10 @@ class TourEditingIntegrationTest {
         fun plan() = TourPlan.decode(prefs.getString("C108-1", "").orEmpty())
         var location by mutableStateOf<TourLocation?>(null)
         val restore = StateRestorationTester(compose)
-        restore.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs, LocalTourLocation provides location) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}) }
+        restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = { state, _ ->
+                androidx.compose.runtime.LaunchedEffect(location) { state.fix = location?.let { NavigationFix(it.point, it.level, 0.0, android.os.SystemClock.elapsedRealtime()) } }
+            }) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-tour").performClick()
@@ -89,7 +92,7 @@ class TourEditingIntegrationTest {
         compose.onNodeWithTag("map-options").performClick(); compose.onNodeWithTag("map-day-2").performClick()
         compose.onNodeWithTag("tour-undo").assertDoesNotExist()
         compose.onNodeWithTag("drawer-search").performClick()
-        compose.onNodeWithTag("map-options").assertTextContains("C108 · 第 2 天").performClick()
+        compose.onNodeWithTag("map-options").assertTextContains("第 2 天", substring = true).performClick()
         compose.onNodeWithTag("map-day-1").performClick()
         compose.onNodeWithTag("drawer-tour").performClick()
         restore.emulateSavedInstanceStateRestore()
@@ -98,7 +101,7 @@ class TourEditingIntegrationTest {
         compose.onNodeWithTag("tour-redo").assertIsEnabled()
         val venue = fixtureVenue("c108")
         val navigator = VenueNavigator.parse(context.assets.open("maps/packages/c108/navigation.json").bufferedReader().use { it.readText() }, venue)
-        val geometry = DebugRouteGeometry.parse(context.assets.open("maps/packages/c108/routing-draft.json").bufferedReader().use { it.readText() }, venue)
+        val geometry = RouteGeometry.parse(context.assets.open("maps/packages/c108/routing-draft.json").bufferedReader().use { it.readText() }, venue)
         val at = geometry.between(navigator, "east7@1F", "東W-48", 1).destination.point
         compose.runOnUiThread { location = TourLocation(at, "1F") }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("tour-current-location").fetchSemanticsNodes().isNotEmpty() }
@@ -129,7 +132,6 @@ class TourEditingIntegrationTest {
         compose.onNodeWithTag("tour-start").performClick()
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitUntil(20_000) { compose.onAllNodesWithTag("navigation-maneuver").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("simulation-pause").performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.mainClock.advanceTimeBy(500)
     }
     private fun assertPosition(at: PlanPoint) {

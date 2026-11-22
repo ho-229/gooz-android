@@ -10,20 +10,21 @@ import app.gooz.android.data.*
 import app.gooz.android.i18n.Strings
 import app.gooz.android.i18n.UiText
 import app.gooz.android.map.*
+import app.gooz.android.map.booths.MapMatching
 import app.gooz.android.transfer.*
-import app.gooz.android.ui.FollowingViewModel
 import app.gooz.android.ui.FollowingState
+import app.gooz.android.ui.FollowingViewModel
+import java.io.File
+import java.net.InetAddress
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
-import java.net.InetAddress
-import java.time.Instant
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 class AiBatchIntegrationTest {
     @Test fun datedUnnumberedAnnouncementActuallyAppearsAfterReload(): Unit = runBlocking {

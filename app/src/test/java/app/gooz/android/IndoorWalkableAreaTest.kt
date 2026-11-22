@@ -1,6 +1,7 @@
 package app.gooz.android
 
-import app.gooz.android.map.*
+import app.gooz.android.map.routing.AislePoint
+import app.gooz.android.map.routing.IndoorWalkableArea
 import org.junit.Assert.*
 import org.junit.Test
 

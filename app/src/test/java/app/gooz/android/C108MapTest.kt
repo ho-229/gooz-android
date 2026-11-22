@@ -1,12 +1,11 @@
 package app.gooz.android
 
-import app.gooz.android.data.VisitPriority
-import app.gooz.android.data.TourPlan
-
-import app.gooz.android.analysis.AccountProfile
 import app.gooz.android.analysis.ClueContext
-import app.gooz.android.analysis.ProfileParser
+import app.gooz.android.data.TourPlan
+import app.gooz.android.data.VisitPriority
 import app.gooz.android.map.*
+import app.gooz.android.map.booths.MapMatching
+import app.gooz.android.map.routing.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -14,12 +13,11 @@ class C108MapTest {
     companion object {
         private val venue = fixtureVenue("c108")
         private val navigator = VenueNavigator.parse(fixtureDirectory("c108").resolve("navigation.json").readText(), venue)
-        private val draft = DebugRouteGeometry.parse(fixtureDirectory("c108").resolve("routing-draft.json").readText(), venue)
+        private val draft = RouteGeometry.parse(fixtureDirectory("c108").resolve("routing-draft.json").readText(), venue)
     }
     @Test fun allEightCircleHallsFollowThePublishedAllocationAndGaps() {
         assertEquals("C108", venue.event)
-        assertEquals("8/15 第一天", venue.dayLabel(1))
-        assertEquals("8/16 第二天", venue.dayLabel(2))
+        assertEquals(listOf("2026-08-15", "2026-08-16"), venue.dates)
         assertEquals(mapOf("east1" to 789, "east2" to 823, "east3" to 785, "east7" to 1014,
             "west1" to 753, "west2" to 747, "south1" to 470, "south2" to 430), venue.tables.groupingBy { it.routingArea }.eachCount())
         assertEquals(setOf("east4", "east5", "east6"), venue.halls.filter { it.closed }.map { it.id }.toSet())

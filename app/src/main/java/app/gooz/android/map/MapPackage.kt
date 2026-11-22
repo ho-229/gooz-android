@@ -1,14 +1,16 @@
 package app.gooz.android.map
 
 import app.gooz.android.data.dataJson
-import kotlinx.serialization.Serializable
-import org.json.JSONObject
-import java.io.InputStream
+import app.gooz.android.map.routing.RouteGeometry
+import app.gooz.android.map.routing.VenueNavigator
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.URI
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.zip.ZipInputStream
+import kotlinx.serialization.Serializable
+import org.json.JSONObject
 
 @Serializable
 internal data class MapPackageManifest(
@@ -86,7 +88,7 @@ internal data class MapPackage(val manifest: MapPackageManifest, val content: Ma
             require(venue.tables.none { it.id in nav.byId || it.id in venue.placesById })
             require(nav.nodes.size <= 1_000 && nav.edges.size <= 5_000)
             IndoorCatalog.parse(pack.text("indoor.json"), venue, nav)
-            DebugRouteGeometry.parse(pack.text("routing-draft.json"), venue)
+            RouteGeometry.parse(pack.text("routing-draft.json"), venue).outdoor?.validate(nav)
             val translations = JSONObject(pack.text("translations.json"))
             require(translations.keys().asSequence().all { it in setOf("en", "zh", "ja") })
             return pack

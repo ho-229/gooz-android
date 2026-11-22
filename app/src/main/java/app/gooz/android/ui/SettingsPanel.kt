@@ -63,7 +63,7 @@ internal fun SettingsPanel(enabled: Boolean, accountCount: Int, onBack: () -> Un
                         SettingsAction(strings[R.string.text_your_data], strings[R.string.text_following_backups_and_computer_pairing], AppIcon.Users, true, { page = "data" }, "settings-data")
                         SettingsDivider()
                         if (ai != null) { SettingsAction(strings[R.string.llm_title], "", AppIcon.Star, true, { page = "ai" }, "settings-ai"); SettingsDivider() }
-                        SettingsAction(strings[R.string.text_language], "English · 中文 · 日本語", AppIcon.Languages, true, { page = "language" }, "settings-language")
+                        SettingsAction(strings[R.string.text_language], AppLanguage.supported.values.joinToString(" · "), AppIcon.Languages, true, { page = "language" }, "settings-language")
                         SettingsDivider()
                         SettingsAction(strings[R.string.text_about_317], BuildConfig.VERSION_NAME, AppIcon.Info, true, { page = "about" }, "settings-about")
                     }
@@ -102,7 +102,7 @@ internal fun SettingsPanel(enabled: Boolean, accountCount: Int, onBack: () -> Un
                         Text(strings[R.string.language_restart_hint], style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         SettingsGroup {
                             Column(Modifier.selectableGroup()) {
-                                listOf("" to strings[R.string.text_system_default], "en" to "English", "zh" to "中文", "ja" to "日本語").forEachIndexed { index, (tag, label) ->
+                                (listOf("" to strings[R.string.text_system_default]) + AppLanguage.supported.toList()).forEachIndexed { index, (tag, label) ->
                                     if (index > 0) SettingsDivider(16.dp)
                                     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(MaterialTheme.shapes.medium)
                                         .selectable(selected = tag == selected, role = Role.RadioButton) {
@@ -123,6 +123,7 @@ internal fun SettingsPanel(enabled: Boolean, accountCount: Int, onBack: () -> Un
                     }
                     "about" -> {
                         SettingsInfo("gooz", BuildConfig.VERSION_NAME, strings[R.string.text_follow_artists_and_plan_your_convention_route])
+                        SettingsAction("ARCore", strings[R.string.pos_ar_privacy], AppIcon.Info, true, { uri.openUri("https://policies.google.com/privacy") })
                         Text(strings[R.string.text_open_source_and_map_licences], Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.labelLarge)
                         SettingsGroup {
                             SettingsAction("OpenStreetMap", "© OpenStreetMap contributors · ODbL", AppIcon.Map, true, { uri.openUri("https://www.openstreetmap.org/copyright") })

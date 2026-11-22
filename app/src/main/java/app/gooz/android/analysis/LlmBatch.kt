@@ -2,9 +2,9 @@ package app.gooz.android.analysis
 
 import app.gooz.android.data.Account
 import app.gooz.android.map.VenueMap
+import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URI
 
 internal data class LlmInput(val id: String, val account: Account, val text: Map<String, String>, val truncated: Boolean, val calendar: LlmCalendar? = null) {
     fun json() = JSONObject().put("id", id).put("sources", JSONObject(text)).put("excerpted", truncated)
@@ -115,7 +115,7 @@ internal object LlmBatch {
         }
         return text.substring(0, end)
     }
-    private val genericDay = app.gooz.android.map.PlacementDays(app.gooz.android.map.SeriesRecognition()).marker
+    private val genericDay = app.gooz.android.map.rules.PlacementDays(app.gooz.android.map.rules.SeriesRecognition()).marker
     private fun excerpt(text: String, calendar: LlmCalendar?): String {
         val ranges = mutableListOf(0 until minOf(256, text.length))
         val vocabulary = calendar?.vocabulary

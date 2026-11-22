@@ -1,11 +1,10 @@
 package app.gooz.android
 
-import app.gooz.android.data.VisitStatus
-import app.gooz.android.data.VisitPriority
 import app.gooz.android.data.TourHistory
 import app.gooz.android.data.TourPlan
-
-import app.gooz.android.map.*
+import app.gooz.android.data.VisitPriority
+import app.gooz.android.data.VisitStatus
+import app.gooz.android.map.routing.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -26,7 +25,7 @@ class TourEditingTest {
     }
     private val venue by lazy { fixtureVenue("c108") }
     private val navigator by lazy { VenueNavigator.parse(fixtureDirectory("c108").resolve("navigation.json").readText(), venue) }
-    private val geometry by lazy { DebugRouteGeometry.parse(fixtureDirectory("c108").resolve("routing-draft.json").readText(), venue) }
+    private val geometry by lazy { RouteGeometry.parse(fixtureDirectory("c108").resolve("routing-draft.json").readText(), venue) }
 
     @Test fun indoorPositionStartsInAisleInsteadOfReturningToEntryAndCrossHallPathJoins() {
         val at = geometry.between(navigator, "east7@1F", "東W-48", 1).destination.point

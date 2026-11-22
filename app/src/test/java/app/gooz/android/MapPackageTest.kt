@@ -1,20 +1,23 @@
 package app.gooz.android
 
+import app.gooz.android.analysis.AccountProfile
+import app.gooz.android.analysis.ClueContext
+import app.gooz.android.analysis.RecognitionRules
 import app.gooz.android.data.BoothCorrection
 import app.gooz.android.data.BoothLocation
 import app.gooz.android.data.TourPlan
-
 import app.gooz.android.map.*
-import app.gooz.android.analysis.AccountProfile
-import app.gooz.android.analysis.RecognitionRules
-import app.gooz.android.analysis.ClueContext
-import org.json.JSONObject
-import org.junit.Assert.*
-import org.junit.Test
+import app.gooz.android.map.booths.*
+import app.gooz.android.map.routing.*
+import app.gooz.android.map.rules.EditionVocabulary
+import app.gooz.android.map.rules.EventRules
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
 
 class MapPackageTest {
     private fun content(id: String = "c109") = fixtureDirectory(id).listFiles()!!.associate { it.name to it.readBytes() }
@@ -38,7 +41,7 @@ class MapPackageTest {
         assertEquals("g05", map.resolve("A17", 2))
         assertEquals("b42", map.resolve("42", 1))
         val nav = VenueNavigator.parse(pack.text("navigation.json"), map)
-        val geometry = DebugRouteGeometry.parse(pack.text("routing-draft.json"), map)
+        val geometry = RouteGeometry.parse(pack.text("routing-draft.json"), map)
         val planner = TourPlanner(map, nav, geometry)
         val trip = TourPlan().chooseAdmission(map.admissions.single()).add("b42").add("g05")
         val path = planner.prepare(TourPlan.decode(trip.encode()), 2)!!.path
@@ -161,7 +164,7 @@ class MapPackageTest {
         assertFalse(map.admissionConfirmed)
         val nav = VenueNavigator.parse(pack.text("navigation.json"), map)
         assertEquals("C108", JSONObject(pack.text("navigation.json")).getString("admissionBasedOn"))
-        val planner = TourPlanner(map, nav, DebugRouteGeometry.parse(pack.text("routing-draft.json"), map))
+        val planner = TourPlanner(map, nav, RouteGeometry.parse(pack.text("routing-draft.json"), map))
         for (admission in map.admissions) {
             assertTrue(nav.byId.containsKey(admission.nodeId))
             assertNotNull(planner.prepare(TourPlan().chooseAdmission(admission).add("南t-01"), 1))

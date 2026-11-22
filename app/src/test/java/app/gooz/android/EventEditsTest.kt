@@ -2,11 +2,11 @@ package app.gooz.android
 
 import app.gooz.android.analysis.*
 import app.gooz.android.data.*
-import app.gooz.android.map.*
-import org.junit.Assert.*
-import org.junit.Test
+import app.gooz.android.map.booths.*
 import java.io.File
 import java.time.Instant
+import org.junit.Assert.*
+import org.junit.Test
 
 class EventEditsTest {
     private val venue = fixtureVenue("c109")

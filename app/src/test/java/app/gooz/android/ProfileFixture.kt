@@ -1,9 +1,10 @@
 package app.gooz.android
 
 import app.gooz.android.analysis.*
-import app.gooz.android.map.*
 import app.gooz.android.data.Account
 import app.gooz.android.data.ProfilePost
+import app.gooz.android.map.rules.EditionVocabulary
+import app.gooz.android.map.rules.EventRules
 
 internal val testVenue by lazy { fixtureVenue("c108") }
 private val testRules by lazy {

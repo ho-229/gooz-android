@@ -10,17 +10,17 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.gooz.android.analysis.AccountProfile
 import app.gooz.android.data.*
 import app.gooz.android.map.*
+import app.gooz.android.ui.LocalPlannerPreferences
 import app.gooz.android.ui.theme.GoozTheme
+import java.io.File
+import java.time.Instant
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.time.Instant
 
 @RunWith(AndroidJUnit4::class)
 class MapSearchIntegrationTest {
@@ -29,7 +29,7 @@ class MapSearchIntegrationTest {
         val artist = profile(1, "#C109 1日目 参加", "C109 1日目 西あ31ab").let {
             testProfile(it.account.copy(pinnedPosts = listOf(ProfilePost("one", "#C109"))))
         }
-        compose.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
             GoozTheme { VenueMapScreen(listOf(artist), null, 1, {}, {}, packageKey = "c109") }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
@@ -60,7 +60,7 @@ class MapSearchIntegrationTest {
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
         }
         val artist = profile(1, "Artist", "Unique source evidence. C109 1日目 西あ31a")
-        compose.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
             GoozTheme { VenueMapScreen(listOf(artist), null, 1, {}, {}, packageKey = "c109") }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
@@ -79,7 +79,7 @@ class MapSearchIntegrationTest {
     @Test fun excludedBoothReturnsToEditableListAndCanBeRestored() {
         prefs.edit().clear().commit()
         val artist = profile(1, "画师 · (土)東ア32ab", "illustration")
-        compose.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
             GoozTheme { VenueMapScreen(listOf(artist), null, 1, {}, {}) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
@@ -108,7 +108,7 @@ class MapSearchIntegrationTest {
     @Test fun browsingPositionSurvivesDetailsCancelAndSave() {
         prefs.edit().clear().commit()
         val artists = (1..120).map { profile(it, "Artist $it", "C108 1日目 東W48a") }
-        compose.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
             GoozTheme { VenueMapScreen(artists, null, 1, {}, {}) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
@@ -157,7 +157,7 @@ class MapSearchIntegrationTest {
         prefs.edit().clear().commit()
         val artist = profile(1, "画师 · C108(土)東ア32ab", "illustration")
         val restore = StateRestorationTester(compose)
-        restore.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
+        restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
             GoozTheme { VenueMapScreen(listOf(artist), null, 1, {}, {}) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
@@ -205,7 +205,7 @@ class MapSearchIntegrationTest {
         )
         var opened: String? = null
         val restore = StateRestorationTester(compose)
-        restore.setContent { CompositionLocalProvider(LocalTourPreferences provides prefs) {
+        restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
             GoozTheme { VenueMapScreen(profiles, null, 1, {}, { opened = it.account.profileUrl }) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
