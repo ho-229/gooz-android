@@ -48,7 +48,7 @@ internal class FollowedAvatarStyle {
             iconImage(get("image")), iconAnchor(Property.ICON_ANCHOR_BOTTOM),
             iconSize(interpolate(linear(), zoom(), stop(18.5, .85), stop(20, 1.0), stop(22, 1.15))),
             iconAllowOverlap(false), iconIgnorePlacement(false), iconPadding(2f)
-        ).apply { minZoom = 18.5f }, "navigation-accuracy")
+        ).apply { minZoom = 18.5f }, "navigation-position")
     }
     suspend fun update(context: Context, style: Style, markers: List<BoothAvatar>) = coroutineScope {
         val active = markers.map { it.imageKey }.toSet()
