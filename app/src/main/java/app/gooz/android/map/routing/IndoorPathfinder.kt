@@ -66,7 +66,9 @@ internal class IndoorPathfinder(venue: VenueMap, hallId: String, private val cel
         return openEdges[from] and mask != 0
     }
     // Small pockets between tightly packed tables may be free but unreachable from the entrance.
-    private val components = IntArray(free.size) { -1 }.apply {
+    // Snapping a hall entrance needs the free cells, but does not traverse the aisle graph.
+    private val components by lazy { connectedComponents() }
+    private fun connectedComponents() = IntArray(free.size) { -1 }.apply {
         var label = 0
         val queue = ArrayDeque<Int>()
         for (seed in indices) if (free[seed] && this[seed] == -1) {
@@ -127,11 +129,18 @@ internal class IndoorPathfinder(venue: VenueMap, hallId: String, private val cel
         }
     }
 
+    private fun tableCell(start: Int, table: VenueTable): Int {
+        val goal = nearest(table.center, components[start])
+        requireUi(world(point(goal)).distanceTo(table.center) < 4) { UiText(R.string.text_the_aisle_near_is_not_connected_yet, table.id) }
+        return goal
+    }
+
+    fun tableApproach(from: PlanPoint, table: VenueTable) = world(point(tableCell(nearest(from), table)))
+
     @Synchronized
     fun path(from: PlanPoint, table: VenueTable): List<PlanPoint> {
-        val start = nearest(from); val goal = nearest(table.center, components[start])
-        requireUi(world(point(goal)).distanceTo(table.center) < 4) { UiText(R.string.text_the_aisle_near_is_not_connected_yet, table.id) }
-        return path(from, start, goal)
+        val start = nearest(from)
+        return path(from, start, tableCell(start, table))
     }
     @Synchronized
     fun path(from: PlanPoint, to: PlanPoint): List<PlanPoint> {

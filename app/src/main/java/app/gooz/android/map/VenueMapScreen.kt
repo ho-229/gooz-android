@@ -66,12 +66,12 @@ internal fun VenueMapScreen(profiles: List<AccountProfile>, initialAddress: Stri
     val venue = loaded?.getOrNull()
     if (venue == null) {
         app.gooz.android.ui.LaunchSurface(loaded != null, { retry++ }, onSettings)
-    } else key(packageKey) { VenueMapContent(venue.map, venue.navigator, venue.draft, venue.indoor, profiles, initialAddress, initialDay, onBack, onOpenProfile, followingContent, onSettings, active, devicePosition) }
+    } else key(packageKey) { VenueMapContent(venue.map, venue.navigator, venue.draft, venue.indoor, venue.previews, profiles, initialAddress, initialDay, onBack, onOpenProfile, followingContent, onSettings, active, devicePosition) }
     }
 }
 
 @Composable
-private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: RouteGeometry?, indoor: IndoorCatalog, profiles: List<AccountProfile>, initialAddress: String?, initialDay: Int?, onBack: () -> Unit, onOpenProfile: (AccountProfile) -> Unit, followingContent: (@Composable () -> Unit)? = null, onSettings: () -> Unit = {}, active: Boolean, devicePosition: @Composable (PositionState, Boolean) -> Unit) {
+private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: RouteGeometry?, indoor: IndoorCatalog, previews: TourPreviewCache, profiles: List<AccountProfile>, initialAddress: String?, initialDay: Int?, onBack: () -> Unit, onOpenProfile: (AccountProfile) -> Unit, followingContent: (@Composable () -> Unit)? = null, onSettings: () -> Unit = {}, active: Boolean, devicePosition: @Composable (PositionState, Boolean) -> Unit) {
     val strings = rememberStrings()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -119,7 +119,7 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
     var drawerTab by rememberSaveable { mutableStateOf(if (initialAddress == null) "tour" else "search") }
     val activeDrawerTab = drawerTab
     var tour by rememberTourState(venue.event, day)
-    var history by rememberTourHistory(venue.event, day)
+    val history = rememberTourHistory(venue.event, day)
     var editingAccount by rememberSaveable { mutableStateOf<String?>(null) }
     var locations by rememberBoothLocations(venue.event)
     val resolvedProfiles by produceState(profiles, profiles, venue, locations) {
@@ -171,7 +171,18 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
             tour.copy(stops = tour.pending.map { it.copy(priority = VisitPriority.NORMAL) }, resumeId = null)
     }
     val tourPreview by produceState<Triple<Pair<TourPlan, TourLocation?>, Int, Result<PreparedTour?>>?>(null, previewRequest, previewLocation, day, tourPlanner, navigation.legOrigins, tourActive) {
-        value = withContext(Dispatchers.Default) { Triple(previewRequest to previewLocation, day, runCatching { if (tourActive || previewLocation != null || previewRequest.admission(venue, day) != null) tourPlanner?.prepare(previewRequest, day, previewLocation, if (tourActive) navigation.legOrigins else emptyMap()) else null }) }
+        val origins = if (tourActive) navigation.legOrigins else emptyMap()
+        val result = withContext(Dispatchers.Default) {
+            runCatching {
+                when {
+                    tourPlanner == null -> null
+                    tourActive || previewLocation != null -> tourPlanner.prepare(previewRequest, day, previewLocation, origins)
+                    previewRequest.admission(venue, day) != null -> previews.prepare(tourPlanner, previewRequest, day)
+                    else -> null
+                }
+            }
+        }
+        value = Triple(previewRequest to previewLocation, day, result)
     }
     val previewResult = tourPreview?.takeIf { it.first == (previewRequest to previewLocation) && it.second == day }?.third
     val preparedTour = previewResult?.getOrNull()
@@ -179,7 +190,7 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
     val tourRoute = trackedTour?.route
     fun updateTour(value: TourPlan) {
         if (sorting) return
-        if (dragStart == null) history = history.record(tour.stops, value.stops)
+        if (dragStart == null) history.value = history.value.record(tour.stops, value.stops)
         tour = value; tourError = null
     }
     fun sortTour(value: TourPlan) {
@@ -190,7 +201,7 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
         scope.launch {
             val result = withContext(Dispatchers.Default) { runCatching { tourPlanner.order(value.copy(resumeId = null), requestedDay, requestedLocation) } }
             if (day == requestedDay && tour == original && walkingLocation == requestedLocation) result.onSuccess {
-                history = history.record(tour.stops, it.stops); tour = it
+                history.value = history.value.record(tour.stops, it.stops); tour = it
             }.onFailure { tourError = (it as? UiException)?.text?.let(strings::resolve) ?: strings[R.string.text_unable_to_plan_this_route_try_another_start] }
             sorting = false
         }
@@ -628,10 +639,10 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
                                 if (tour.stops.isEmpty()) sortTour(withLabels(next))
                             }, ::select, { if (readyToStart()) startTourStop() }, { drawerTab = "following" }, modifier,
                             fromCurrent = walkingLocation != null, startHint = startHint, verifyOrigin = verifyOrigin, canUndo = history.canUndo, canRedo = history.canRedo,
-                            onUndo = { val result = history.undo(tour); tour = result.first; history = result.second },
-                            onRedo = { val result = history.redo(tour); tour = result.first; history = result.second },
+                            onUndo = { val result = history.value.undo(tour); tour = result.first; history.value = result.second },
+                            onRedo = { val result = history.value.redo(tour); tour = result.first; history.value = result.second },
                             onDragStart = { dragStart = tour.stops },
-                            onDragEnd = { dragStart?.let { history = history.record(it, tour.stops) }; dragStart = null },
+                            onDragEnd = { dragStart?.let { history.value = history.value.record(it, tour.stops) }; dragStart = null },
                             canStartPosition = requestLocation, hasFollowing = profiles.isNotEmpty(),
                             onBrowseBooths = { selected = null; selectedPlace = null; query = ""; searchOpen = false; drawerTab = "search"; drawerRequest++ })
                         "following" -> Box(modifier) {

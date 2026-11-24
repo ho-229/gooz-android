@@ -10,6 +10,8 @@ import app.gooz.android.map.*
 import app.gooz.android.map.position.DeviceHeading
 import app.gooz.android.map.routing.NavigationFix
 import app.gooz.android.map.routing.interpolate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
@@ -35,6 +37,7 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
     private var style: Style? = null
     private val indoorStyle = IndoorStyle(indoor, strings)
     private val avatarStyle = FollowedAvatarStyle()
+    private var tableLabelsLoaded = false
     private val tourStyle = TourMapStyle(venue)
     fun attach(target: Style) {
         style = target
@@ -61,9 +64,7 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
         target.addLayer(LineLayer("selected-edge", "selected").withProperties(lineColor("#CF523B"), lineWidth(3f)))
         target.addLayer(CircleLayer("place-marker", "selected-place").withProperties(circleColor("#CF523B"), circleRadius(7f), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)))
         // Local font sprites avoid a network glyph service and retain CJK labels offline.
-        (venue.tables.map { it.mapLabel } + venue.labels.map { it.text }).distinct().forEach {
-            target.addImage("label-$it", labelBitmap(it))
-        }
+        val sprites = HashMap<String, Bitmap>()
         target.addLayer(SymbolLayer("table-numbers", "table-labels").withProperties(
             iconImage(get("label")), iconSize(1.0f), iconAllowOverlap(false), iconPadding(2f),
         ).apply { minZoom = 19.5f })
@@ -77,12 +78,13 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
                 "station" -> place.name
                 else -> "${place.name}\n${place.level}"
             }
-            target.addImage("place-${place.id}", labelBitmap(caption, if (place.kind == "hall") 36f else 30f,
-                if (closed) Color.rgb(103, 103, 100) else Color.rgb(42, 42, 40)))
+            sprites["place-${place.id}"] = labelBitmap(caption, if (place.kind == "hall") 36f else 30f,
+                if (closed) Color.rgb(103, 103, 100) else Color.rgb(42, 42, 40))
             Feature.fromGeometry(place.point.geoPoint()).apply {
                 addStringProperty("id", place.id); addStringProperty("kind", place.kind); addStringProperty("label", "place-${place.id}")
             }
         }
+        target.addImages(sprites)
         target.addSource(GeoJsonSource("places", collection(places)))
         target.addLayer(SymbolLayer("place-labels", "places").withFilter(neq(get("kind"), literal("hall"))).withProperties(
             iconImage(get("label")), iconAllowOverlap(false), iconPadding(6f),
@@ -105,8 +107,8 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
 
     suspend fun updateAvatars(context: android.content.Context, markers: List<BoothAvatar>) { style?.let { avatarStyle.update(context, it, markers) } }
 
-    fun updateNavigation(overlay: GuideOverlay?) { style?.let { NavigationStyle.update(it, overlay, strings) } }
-    fun updateTour(stops: List<TourStop>, level: String? = null) { style?.let { tourStyle.update(it, stops, level) } }
+    suspend fun updateNavigation(overlay: GuideOverlay?) { style?.let { NavigationStyle.update(it, overlay, strings) } }
+    suspend fun updateTour(stops: List<TourStop>, level: String? = null) { style?.let { tourStyle.update(it, stops, level) } }
     fun updateAccuracy(fix: NavigationFix?) { style?.let { NavigationStyle.updateAccuracy(it, fix) } }
 
     fun updateHeading(point: PlanPoint?, heading: DeviceHeading) { style?.let { NavigationStyle.updatePosition(it, point, heading) } }
@@ -126,21 +128,53 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
         }
     }
 
-    fun update(day: Int, matched: Set<String>, selected: String?, place: String?, showConnections: Boolean, level: String? = null) {
+    suspend fun updateTables(day: Int, level: String?) {
         val target = style ?: return
-        val tables = venue.tables.filter { day in it.days && (level == null || it.level == level) }
-        fun set(id: String, features: List<Feature>) = target.getSourceAs<GeoJsonSource>(id)?.setGeoJson(collection(features))
-        set("tables", tables.map { it.feature() })
-        set("matched", tables.filter { it.id in matched }.map { it.feature() })
-        set("selected", tables.filter { it.id == selected }.map { it.feature() })
-        set("selected-place", listOfNotNull(venue.placesById[place]?.let { Feature.fromGeometry(it.point.geoPoint()) }))
-        set("table-labels", tables.map { table -> Feature.fromGeometry(table.center.geoPoint()).apply {
-            addStringProperty("label", "label-${table.mapLabel}")
-        } })
-        val openBlocks = tables.map { it.routingArea to it.labelGroup }.toSet()
-        set("block-labels", venue.labels.filter { (it.hall to it.text) in openBlocks }.map { label -> Feature.fromGeometry(label.point.geoPoint()).apply {
-            addStringProperty("label", "label-${label.text}")
-        } })
+        if (!tableLabelsLoaded) {
+            val sprites = withContext(Dispatchers.Default) {
+                val labels = venue.tables.mapTo(mutableSetOf()) { it.mapLabel }
+                venue.labels.mapTo(labels) { it.text }
+                labels.associateTo(HashMap()) { "label-$it" to labelBitmap(it) }
+            }
+            target.addImages(sprites)
+            tableLabelsLoaded = true
+        }
+        val (tables, numbers, blocks) = withContext(Dispatchers.Default) {
+            val visible = venue.tables.filter { day in it.days && (level == null || it.level == level) }
+            val openBlocks = visible.mapTo(hashSetOf()) { it.routingArea to it.labelGroup }
+            Triple(collection(visible.map { it.feature() }),
+                collection(visible.map { table -> labelFeature(table.center, table.mapLabel) }),
+                collection(venue.labels.filter { (it.hall to it.text) in openBlocks }.map { labelFeature(it.point, it.text) }))
+        }
+        target.getSourceAs<GeoJsonSource>("tables")?.setGeoJson(tables)
+        target.getSourceAs<GeoJsonSource>("table-labels")?.setGeoJson(numbers)
+        target.getSourceAs<GeoJsonSource>("block-labels")?.setGeoJson(blocks)
+    }
+
+    private fun labelFeature(point: PlanPoint, label: String) = Feature.fromGeometry(point.geoPoint()).apply {
+        addStringProperty("label", "label-$label")
+    }
+
+    suspend fun updateMatched(day: Int, level: String?, matched: Set<String>) {
+        val features = withContext(Dispatchers.Default) {
+            collection(matched.mapNotNull { id -> visibleTable(id, day, level)?.feature() })
+        }
+        style?.getSourceAs<GeoJsonSource>("matched")?.setGeoJson(features)
+    }
+
+    private fun visibleTable(id: String?, day: Int, level: String?) = venue.byId[id]?.takeIf {
+        day in it.days && (level == null || it.level == level)
+    }
+
+    fun updateSelection(day: Int, level: String?, selected: String?, place: String?) {
+        val target = style ?: return
+        target.getSourceAs<GeoJsonSource>("selected")?.setGeoJson(collection(listOfNotNull(visibleTable(selected, day, level)?.feature())))
+        val marker = venue.placesById[place]?.let { Feature.fromGeometry(it.point.geoPoint()) }
+        target.getSourceAs<GeoJsonSource>("selected-place")?.setGeoJson(collection(listOfNotNull(marker)))
+    }
+
+    fun showConnections(showConnections: Boolean) {
+        val target = style ?: return
         listOf("connection-casing", "connection-lines").forEach { id ->
             target.getLayer(id)?.setProperties(visibility(if (showConnections) Property.VISIBLE else Property.NONE))
         }

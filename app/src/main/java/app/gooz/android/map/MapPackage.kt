@@ -96,4 +96,4 @@ internal data class MapPackage(val manifest: MapPackageManifest, val content: Ma
     }
 }
 
-internal fun sha256(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+internal fun sha256(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data).toHexString()

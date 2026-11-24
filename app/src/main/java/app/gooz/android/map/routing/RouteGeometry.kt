@@ -159,13 +159,17 @@ class RouteGeometry private constructor(private val venue: VenueMap, private val
             return leg.copy(origin = leg.origin.copy(id = fromId, name = UiText(fromTable.label)))
         }
         if (fromTable != null) {
-            val approach = approach(fromTable)
-            val origin = GuideNode(fromId, fromTable.routingArea, UiText(fromTable.label), fromTable.level, approach.last())
-            if (fromTable.routingArea == toTable.routingArea && toTable.approachNodeId == null) {
-                val points = pathfinder(requireNotNull(toTable.routingArea)).path(origin.point, toTable)
+            val hall = requireNotNull(fromTable.routingArea)
+            fun origin(point: PlanPoint) = GuideNode(fromId, hall, UiText(fromTable.label), fromTable.level, point)
+            if (hall == toTable.routingArea && toTable.approachNodeId == null) {
+                val finder = pathfinder(hall)
+                val origin = origin(finder.tableApproach(entry(hall), fromTable))
+                val points = finder.path(origin.point, toTable)
                 val target = GuideNode(toId, toTable.routingArea, UiText(toTable.label), toTable.level, points.last())
                 return GuideRoute(origin, target, listOf(GuideStep(origin, target, GuideKind.BOOTH, UiText(R.string.text_follow_the_aisle_to, toId), points)), day)
             }
+            val approach = approach(fromTable)
+            val origin = origin(approach.last())
             val rest = between(navigator, navigator.targets(venue, fromId).single().id, toId, day)
             return rest.copy(origin = origin, steps = listOf(GuideStep(origin, rest.origin, GuideKind.WALK,
                 UiText(R.string.text_return_to_the_hall_connection), approach.reversed())) + rest.steps)

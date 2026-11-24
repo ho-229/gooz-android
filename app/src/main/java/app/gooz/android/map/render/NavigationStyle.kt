@@ -1,5 +1,7 @@
 package app.gooz.android.map.render
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -60,7 +62,9 @@ internal object NavigationStyle {
             circleRadius(6f), circleColor("#CF523B"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
     }
 
-    fun update(style: Style, overlay: GuideOverlay?, strings: app.gooz.android.i18n.Strings) {
+    private class Geometry(val strokes: List<RouteStroke>, val lines: List<Feature>, val arrows: List<Feature>)
+
+    private fun geometry(overlay: GuideOverlay?): Geometry {
         val route = overlay?.route
         val path = overlay?.displayPath ?: overlay?.tracking ?: route?.let(::TrackedRoute)
         val metres = overlay?.displayMetres ?: overlay?.progress?.metres ?: 0.0
@@ -82,6 +86,12 @@ internal object NavigationStyle {
                 Feature.fromGeometry(Point.fromLngLat(point.x, point.y)).apply { addNumberProperty("bearing", trace.a.bearingTo(trace.b)) }
             }
         }
+        return Geometry(strokes, lines, arrows)
+    }
+
+    suspend fun update(style: Style, overlay: GuideOverlay?, strings: app.gooz.android.i18n.Strings) {
+        val geometry = withContext(Dispatchers.Default) { geometry(overlay) }
+        val route = overlay?.route
         val step = overlay?.activeStep?.let { route?.steps?.getOrNull(it) }
         val origin = step?.from ?: route?.origin
         val target = step?.to ?: route?.destination
@@ -103,9 +113,9 @@ internal object NavigationStyle {
                 }
             }
         } else emptyList()
-        style.getSourceAs<GeoJsonSource>("guide-traces")?.setGeoJson(FeatureCollection.fromFeatures(lines))
-        RouteLineStyle.update(style, strokes, overlay?.progress?.level)
-        style.getSourceAs<GeoJsonSource>("guide-directions")?.setGeoJson(FeatureCollection.fromFeatures(arrows))
+        style.getSourceAs<GeoJsonSource>("guide-traces")?.setGeoJson(FeatureCollection.fromFeatures(geometry.lines))
+        RouteLineStyle.update(style, geometry.strokes, geometry.lines, overlay?.progress?.level)
+        style.getSourceAs<GeoJsonSource>("guide-directions")?.setGeoJson(FeatureCollection.fromFeatures(geometry.arrows))
         style.getSourceAs<GeoJsonSource>("guide-markers")?.setGeoJson(FeatureCollection.fromFeatures(markers))
     }
 

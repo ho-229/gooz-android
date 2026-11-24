@@ -72,6 +72,7 @@ internal fun NativeVenueMap(
     var map by remember(mapView) { mutableStateOf<MapLibreMap?>(null) }
     var renderer by remember(mapView) { mutableStateOf<VenueStyle?>(null) }
     var appliedCommand by remember(mapView) { mutableIntStateOf(command.serial) }
+    var loadTables by remember(mapView) { mutableStateOf(false) }
     var positioned by remember(mapView) { mutableStateOf(false) }
     var browsed by remember(mapView) { mutableStateOf(false) }
     val restoredCamera = remember(mapView) { camera.toList() }
@@ -104,6 +105,12 @@ internal fun NativeVenueMap(
                 native.setMinZoomPreference(14.0)
                 native.setMaxZoomPreference(22.0)
                 native.setLatLngBoundsForCameraTarget(venue.bounds.latLngBounds())
+                // Warm the booth layer just before it becomes visible at zoom 17.
+                fun checkTableZoom() {
+                    if (!loadTables && native.cameraPosition.zoom >= 16.5) loadTables = true
+                }
+                native.addOnCameraMoveListener { checkTableZoom() }
+                checkTableZoom()
                 native.addOnCameraMoveStartedListener { reason ->
                     if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) { browsed = true; latestGesture() }
                 }
@@ -150,7 +157,10 @@ internal fun NativeVenueMap(
             mapView.onDestroy()
         }
     }
-    LaunchedEffect(renderer, day, matched, selected, selectedPlace, showConnections, viewedLevel) { renderer?.update(day, matched, selected, selectedPlace, showConnections, viewedLevel) }
+    LaunchedEffect(renderer, day, viewedLevel, loadTables) { if (loadTables) renderer?.updateTables(day, viewedLevel) }
+    LaunchedEffect(renderer, day, viewedLevel, matched) { renderer?.updateMatched(day, viewedLevel, matched) }
+    LaunchedEffect(renderer, day, viewedLevel, selected, selectedPlace) { renderer?.updateSelection(day, viewedLevel, selected, selectedPlace) }
+    LaunchedEffect(renderer, showConnections) { renderer?.showConnections(showConnections) }
     val avatars = remember(followedClues, camera, viewedLevel) {
         if ((camera.getOrNull(2) ?: 0.0) < 18.5) emptyList()
         else boothAvatars(followedClues.filter { viewedLevel == null || venue.byId[it.tableId]?.level == viewedLevel }, venue, PlanPoint(camera[1], camera[0]))
@@ -165,7 +175,7 @@ internal fun NativeVenueMap(
             map?.focus(venue, command.target, navigation, viewport, deviceFix?.point ?: measurement?.point)
         }
     }
-    LaunchedEffect(renderer, navigation?.previousTrail, navigation?.guiding, navigation?.route, navigation?.displayPath, navigation?.displayMetres, navigation?.progress, navigation?.activeStep, navigation?.viewedLevel) { renderer?.updateNavigation(navigation) }
+    LaunchedEffect(renderer, navigation?.previousTrail, navigation?.guiding, navigation?.route, navigation?.displayPath, navigation?.displayMetres, navigation?.progress?.metres, navigation?.progress?.level, navigation?.activeStep, navigation?.viewedLevel) { renderer?.updateNavigation(navigation) }
     val measured = measurement?.takeIf { viewedLevel == null || it.level == viewedLevel }
     LaunchedEffect(renderer, measured) { renderer?.updateAccuracy(measured) }
     val marker = navigation?.progress?.point ?: deviceFix?.point ?: measured?.point

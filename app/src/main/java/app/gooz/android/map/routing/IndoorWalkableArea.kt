@@ -27,9 +27,12 @@ internal class IndoorWalkableArea(private val hall: List<AislePoint>, tables: Li
         if (hall.indices.any { intersects(a, b, hall[it], hall[(it + 1) % hall.size]) }) return false
         val left = min(a.x, b.x); val right = max(a.x, b.x)
         val bottom = min(a.y, b.y); val top = max(a.y, b.y)
-        val candidates = HashSet<Int>()
-        for (x in bucket(left)..bucket(right)) for (y in bucket(bottom)..bucket(top)) {
-            buckets[x to y]?.let(candidates::addAll)
+        val minX = bucket(left); val maxX = bucket(right)
+        val minY = bucket(bottom); val maxY = bucket(top)
+        // Most neighbour checks in the aisle grid stay inside a single bucket.
+        val candidates = if (minX == maxX && minY == maxY) buckets[minX to minY].orEmpty()
+        else buildSet {
+            for (x in minX..maxX) for (y in minY..maxY) buckets[x to y]?.let(::addAll)
         }
         return candidates.none { index ->
             val obstacle = obstacles[index]

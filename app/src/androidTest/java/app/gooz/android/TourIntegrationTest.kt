@@ -105,6 +105,31 @@ class TourIntegrationTest {
             if (allWalked) assertTrue("At the final stop the whole session becomes history", traces.none { it.getBooleanProperty("active") })
         }
     }
+    @Test fun savedPreviewRestoresGeometryAndInvalidatesOnEditsOrMapChanges() {
+        val pack = device.venue
+        val planner = TourPlanner(pack.map, pack.navigator, requireNotNull(pack.draft))
+        val strings = app.gooz.android.i18n.Strings(compose.activity)
+        val directory = java.nio.file.Files.createTempDirectory(compose.activity.cacheDir.toPath(), "preview-test").toFile()
+        fun load(plan: TourPlan, revision: String = "first") =
+            requireNotNull(TourPreviewCache(directory, "c108", revision, strings).prepare(planner, plan, 1))
+
+        try {
+            val plan = TourPlan("west1@1F").add("東W-48").add("東W-47")
+            val fresh = load(plan)
+            val restored = load(plan)
+            assertEquals(fresh.path.segments, restored.path.segments)
+            assertEquals(fresh.path.route.steps.map { strings.resolve(it.instruction) },
+                restored.path.route.steps.map { it.instruction.raw })
+            val edited = plan.move("東W-47", -1)
+            assertEquals(edited.stops.map { it.tableId }, load(edited).legs.map { it.route.destination.id })
+            assertTrue(load(edited, "second").path.route.steps.any { it.instruction.raw == null })
+            directory.listFiles()!!.single().writeText("{")
+            assertEquals(restored.path.segments, load(plan).path.segments)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun tourFromEastParkingKeepsTicketEntranceAndAdvancesToNextBooth() {
         val pack = device.venue
         val here = TourLocation(PlanPoint(139.7991, 35.6355), "1F")

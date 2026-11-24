@@ -1,6 +1,6 @@
 package app.gooz.android.map.render
 
-import  org.maplibre.android.maps.Style
+import org.maplibre.android.maps.Style
 import app.gooz.android.map.routing.RouteStroke
 import app.gooz.android.map.routing.interpolate
 import org.maplibre.android.style.expressions.Expression.*
@@ -41,11 +41,13 @@ internal object RouteLineStyle {
         addNumberProperty("endProgress", stroke.endProgress)
     }
 
-    fun update(style: Style, strokes: List<RouteStroke>, currentLevel: String?) {
-        val active = strokes.filter { it.active }
-        active.forEachIndexed { index, stroke ->
+    fun update(style: Style, strokes: List<RouteStroke>, features: List<Feature>, currentLevel: String?) {
+        var count = 0
+        strokes.forEachIndexed { featureIndex, stroke ->
+            if (!stroke.active) return@forEachIndexed
+            val index = count++
             ensure(style, index)
-            style.getSourceAs<GeoJsonSource>(source(index))!!.setGeoJson(feature(stroke, currentLevel))
+            style.getSourceAs<GeoJsonSource>(source(index))!!.setGeoJson(features[featureIndex])
             val progress = subtract(literal(stroke.endProgress), product(lineProgress(), literal(stroke.endProgress - stroke.progress)))
             style.getLayerAs<LineLayer>(layer(index))!!.setProperties(
                 lineGradient(interpolate(linear(), progress,
@@ -53,8 +55,8 @@ internal object RouteLineStyle {
                     stop(.7, rgba(228, 92, 49, 1)), stop(1, rgba(214, 155, 22, 1)))),
                 lineOpacity(if (currentLevel == null || currentLevel == stroke.level) 1f else .65f))
         }
-        if (active.isEmpty()) style.getSourceAs<GeoJsonSource>(source(0))!!.setGeoJson(empty)
-        var unused = active.size.coerceAtLeast(1)
+        if (count == 0) style.getSourceAs<GeoJsonSource>(source(0))!!.setGeoJson(empty)
+        var unused = count.coerceAtLeast(1)
         while (style.getLayer(layer(unused)) != null) {
             style.removeLayer(layer(unused))
             style.removeSource(source(unused))

@@ -6,7 +6,6 @@ import app.gooz.android.map.booths.*
 import app.gooz.android.map.rules.BoothSyntax
 import app.gooz.android.network.*
 import java.net.URI
-import java.security.MessageDigest
 import java.text.Normalizer
 import java.time.LocalDate
 import org.json.JSONObject
@@ -27,8 +26,8 @@ internal object LlmAssist {
         put("name", account.displayName.orEmpty()); put("bio", account.bio.orEmpty())
         account.pinnedPosts.orEmpty().forEach { put("pinned:${it.id}", it.text) }
     }
-    fun fingerprint(account: Account, config: LlmConfig): String = MessageDigest.getInstance("SHA-256")
-        .digest(("$VERSION|${config.baseUrl}|${config.model}|" + sources(account).entries.joinToString() + "|" + account.pinnedPosts.orEmpty().map { it.id to it.createdAt }.toString()).toByteArray()).joinToString("") { "%02x".format(it) }
+    fun fingerprint(account: Account, config: LlmConfig): String = sha256(
+        ("$VERSION|${config.baseUrl}|${config.model}|" + sources(account).entries.joinToString() + "|" + account.pinnedPosts.orEmpty().map { it.id to it.createdAt }.toString()).toByteArray())
     fun needsHelp(profile: AccountProfile, venue: VenueMap): Boolean {
         val scoped = venueProfiles(listOf(profile), venue)
         val clues = venue.displayBoothClues(scoped.single().clues.filter { it.event == venue.event })

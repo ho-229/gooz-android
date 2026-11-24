@@ -6,19 +6,23 @@ import app.gooz.android.i18n.*
 import app.gooz.android.map.PlanPoint
 import app.gooz.android.map.VenueMap
 import app.gooz.android.map.VenueTable
+import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.json.JSONObject
 
 enum class GuideStage { BROWSE, ORIGIN, PREVIEW, GUIDING, ARRIVED }
 enum class GuideKind(val label: UiText) { WALK(UiText(R.string.text_indoor_walk)), OUTDOOR(UiText(R.string.text_outdoor_walk)), CONNECTION(UiText(R.string.text_hall_connection)), FLOOR(UiText(R.string.text_floor_change_220)), BOOTH(UiText(R.string.text_find_table)) }
-data class GuideNode(val id: String, val placeId: String?, val name: UiText, val level: String, val point: PlanPoint, val destination: Boolean = true, val signs: List<String> = emptyList()) {
+@Serializable
+data class GuideNode(val id: String, val placeId: String?, @Contextual val name: UiText, val level: String, val point: PlanPoint, val destination: Boolean = true, val signs: List<String> = emptyList()) {
     val caption get() = UiText(R.string.text_name_and_level, name, level)
 }
 data class GuideEdge(val from: String, val to: String, val kind: GuideKind, val forward: String, val reverse: String, val geometry: List<PlanPoint>, val beforeAdmission: Boolean = false)
-data class GuideStep(val from: GuideNode, val to: GuideNode, val kind: GuideKind, val instruction: UiText, val geometry: List<PlanPoint> = emptyList()) {
+@Serializable
+data class GuideStep(val from: GuideNode, val to: GuideNode, val kind: GuideKind, @Contextual val instruction: UiText, val geometry: List<PlanPoint> = emptyList()) {
     val title get() = if (kind == GuideKind.FLOOR) UiText(R.string.text_go_to_222, to.level, to.name) else UiText(R.string.text_to_223, to.name)
 }
+@Serializable
 data class GuideRoute(val origin: GuideNode, val destination: GuideNode, val steps: List<GuideStep>, val day: Int) {
     val floorChanges get() = steps.count { it.kind == GuideKind.FLOOR }
 }

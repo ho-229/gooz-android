@@ -64,16 +64,25 @@ internal class LlmStore(private val context: Context) {
         catch (error: Throwable) { file.failWrite(stream); throw error }
     }
     fun enrich(profiles: List<AccountProfile>): List<AccountProfile> {
-        val config = config(); if (!directory.isDirectory) return profiles
+        if (profiles.isEmpty()) return profiles
         val cachedFiles = directory.list().orEmpty().toSet()
+        if (cachedFiles.isEmpty()) return profiles
+        val config = config()
         val maps = MapPackageStore(context)
-        val venues = maps.maps().associate { it.manifest.event to VenueMap.load { name -> maps.read(it, name) } }
+        val packages = maps.maps().associateBy { it.manifest.event }
+        val dates = packages.mapValues { it.value.manifest.dates }
+        val venues = mutableMapOf<String, Pair<VenueMap, LlmCalendar>>()
         return profiles.map { profile ->
-            if (file(profile, config).name !in cachedFiles) return@map profile
-            val json = runCatching { JSONObject(file(profile, config).readText()) }.getOrNull() ?: return@map profile
-            val venue = venues[json.optString("event")] ?: return@map profile
-            if (json.optString("eventDigest") != venue.eventDigest) return@map profile
-            runCatching { LlmAssist.merge(profile, venue, json.getJSONObject("result"), LlmCalendar.forVenue(venue, venues.mapValues { it.value.dates })) }.getOrDefault(profile)
+            val result = file(profile, config)
+            if (result.name !in cachedFiles) return@map profile
+            val json = runCatching { JSONObject(result.readText()) }.getOrNull() ?: return@map profile
+            val pack = packages[json.optString("event")] ?: return@map profile
+            if (json.optString("eventDigest") != pack.manifest.files["event.json"]) return@map profile
+            val (venue, calendar) = venues.getOrPut(pack.key) {
+                val venue = VenueMap.load { name -> maps.read(pack, name) }
+                venue to LlmCalendar.forVenue(venue, dates)
+            }
+            runCatching { LlmAssist.merge(profile, venue, json.getJSONObject("result"), calendar) }.getOrDefault(profile)
         }
     }
 }

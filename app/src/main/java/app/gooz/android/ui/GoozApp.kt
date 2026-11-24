@@ -68,7 +68,6 @@ internal fun GoozApp(viewModel: FollowingViewModel, startup: Result<app.gooz.and
         }
     }
     var sendOpen by rememberSaveable { mutableStateOf(false) }
-    var aiConfig by remember { mutableStateOf(LlmStore(context).config()) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val lanPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) viewModel.startLan() else viewModel.reportLanPermissionDenied()
@@ -118,6 +117,7 @@ internal fun GoozApp(viewModel: FollowingViewModel, startup: Result<app.gooz.and
             }
         }
         AnimatedVisibility(settingsOpen, enter = slideInHorizontally(tween(280)) { it }, exit = slideOutHorizontally(tween(240)) { it }) {
+        var aiConfig by remember { mutableStateOf(LlmStore(context).config()) }
         SettingsPanel(state.ready && state.busy == null, state.total,
             { settingsOpen = false },
             { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },

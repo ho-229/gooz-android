@@ -12,6 +12,14 @@ fun tourCandidates(clues: List<MapClue>, day: Int, includeUndated: Boolean = fal
 
 /** Nearest reachable stop by walkable route length; labels never participate in ordering. */
 data class PreparedTour(val legs: List<TrackedRoute>, val path: TrackedRoute) {
+    companion object {
+        internal fun fromRoutes(routes: List<GuideRoute>): PreparedTour? {
+            if (routes.isEmpty()) return null
+            val combined = GuideRoute(routes.first().origin, routes.last().destination, routes.flatMap { it.steps }, routes.first().day)
+            return PreparedTour(routes.map(::TrackedRoute), TrackedRoute(combined))
+        }
+    }
+
     fun index(destination: String) = legs.indexOfFirst { it.route.destination.id == destination }
     fun completedBefore(destination: String) = legs.take(index(destination).coerceAtLeast(0)).sumOf { it.length }
 }
@@ -47,8 +55,7 @@ class TourPlanner(private val venue: VenueMap, private val navigator: VenueNavig
             (if (start != null) geometry.fromLocation(navigator, start, stop.tableId, day, plan.admission(venue, day)?.nodeId)
              else leg(from, stop.tableId, day)).also { from = stop.tableId }
         }
-        return if (legs.isEmpty()) null else PreparedTour(legs.map(::TrackedRoute),
-            TrackedRoute(GuideRoute(legs.first().origin, legs.last().destination, legs.flatMap { it.steps }, day)))
+        return PreparedTour.fromRoutes(legs)
     }
     fun preview(plan: TourPlan, day: Int, location: TourLocation? = null) = prepare(plan, day, location)?.path?.route
 }

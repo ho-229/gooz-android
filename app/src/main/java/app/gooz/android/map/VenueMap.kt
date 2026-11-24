@@ -27,7 +27,7 @@ data class VenueTable(
     val polygon: List<PlanPoint>,
     val days: Set<Int>,
 ) {
-    val center: PlanPoint get() = PlanPoint(polygon.map { it.x }.average(), polygon.map { it.y }.average())
+    val center = PlanPoint(polygon.sumOf { it.x } / polygon.size, polygon.sumOf { it.y } / polygon.size)
 }
 data class VenueMap(val event: String, val halls: List<VenueHall>, val tables: List<VenueTable>, val labels: List<MapLabel>,
     val places: List<MapPlace>, val connections: List<MapConnection>, val bounds: List<Double>, val overview: List<Double>,
@@ -60,9 +60,10 @@ data class VenueMap(val event: String, val halls: List<VenueHall>, val tables: L
     fun contains(point: PlanPoint) = point.x in bounds[0]..bounds[2] && point.y in bounds[1]..bounds[3]
     companion object {
         fun load(read: (String) -> String) = parse(read("venue.json"), read("event.json"))
-        fun parse(venueJson: String, eventJson: String): VenueMap {
-            val root = JSONObject(venueJson)
-            val event = JSONObject(eventJson)
+        fun parse(venueJson: String, eventJson: String): VenueMap =
+            parse(JSONObject(venueJson), JSONObject(eventJson), sha256(eventJson.toByteArray()))
+
+        internal fun parse(root: JSONObject, event: JSONObject, digest: String): VenueMap {
             require(event.getString("venueId") == root.getString("id"))
             require(root.getString("coordinateSystem") == "WGS84-longitude-latitude")
             val halls = root.getJSONArray("halls").objects().map {
@@ -90,7 +91,7 @@ data class VenueMap(val event: String, val halls: List<VenueHall>, val tables: L
             }, root.getJSONArray("bounds").doubles(), root.getJSONArray("overview").doubles(),
                 dates = dates, admissionConfirmed = event.optBoolean("admissionConfirmed", true), sourceUrl = event.optString("sourceUrl"),
                 seriesId = event.getString("seriesId"), venueId = root.getString("id"), timeZone = java.time.ZoneId.of(event.getString("timeZone")).id,
-                eventDigest = sha256(eventJson.toByteArray()), rules = EventRules.parse(event, dates.size), title = event.optString("title", event.getString("editionId")), basemap = root.getString("basemap"), admissions = event.getJSONArray("admissions").objects().map(Admission::parse))
+                eventDigest = digest, rules = EventRules.parse(event, dates.size), title = event.optString("title", event.getString("editionId")), basemap = root.getString("basemap"), admissions = event.getJSONArray("admissions").objects().map(Admission::parse))
             require(map.bounds.size == 4 && map.overview.size == 4)
             require(map.placesById.size == map.places.size)
             require((halls.flatMap { it.polygon } + tables.flatMap { it.polygon } + map.places.map { it.point }).all(map::contains))
