@@ -175,7 +175,7 @@ class MapChromeIntegrationTest {
         }.isSuccess }
         compose.onNodeWithTag("map-result-東W-48").performClick()
         compose.onNodeWithTag("drawer-search").assertIsSelected()
-        compose.onNodeWithTag("booth-close").performScrollTo().performClick()
+        compose.onNodeWithTag("booth-close").assertIsDisplayed().performClick()
         compose.onNodeWithTag("map-search").assertExists()
         compose.onNodeWithTag("drawer-search").performClick().assertIsSelected()
         compose.onNodeWithTag("map-search").assertExists()

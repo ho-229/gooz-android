@@ -24,6 +24,59 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MapSearchIntegrationTest {
+    @Test fun browseJapaneseBlocksAndSearchWithALatinKeyboard() {
+        prefs.edit().clear().commit()
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c109") }
+        } }
+        compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("drawer-search").performClick()
+        compose.onNodeWithTag("booth-search-toggle").performClick()
+        compose.onNodeWithTag("browse-addresses").performClick()
+        compose.onNodeWithTag("map-search").assertDoesNotExist()
+        compose.onNodeWithTag("booth-search-toggle").assertDoesNotExist()
+        compose.onNodeWithTag("address-group-east1").performScrollTo().performClick()
+        compose.onNodeWithTag("address-group-east1/シ").performScrollTo().performClick()
+        compose.onNodeWithTag("selected-group").assertTextContains("シ · shi", substring = true)
+        compose.onNodeWithText("44").performScrollTo().performClick()
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals("東シ-44")
+        compose.onNodeWithTag("map-search").assertDoesNotExist()
+        compose.onNodeWithTag("address-ancestor-east1/シ").assertHasClickAction()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("selected-group").assertTextContains("シ · shi", substring = true)
+        compose.onNodeWithTag("address-ancestor-east1").performClick()
+        compose.onNodeWithTag("address-group-east1/シ").assertExists()
+        compose.onNodeWithTag("booth-search-toggle").assertDoesNotExist()
+        compose.onNodeWithTag("address-close").performClick()
+        compose.onNodeWithTag("map-search").performTextReplacement("shi 44")
+        compose.waitUntil(8_000) { compose.onAllNodesWithTag("map-result-東シ-44").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("map-result-東シ-44").performClick()
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals("東シ-44")
+    }
+
+    @Test fun westHallPathJumpsToAnyAncestorAndReturnsToSearch() {
+        prefs.edit().clear().commit()
+        compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c109") }
+        } }
+        compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("drawer-search").performClick()
+        compose.onNodeWithTag("booth-search-toggle").performClick()
+        compose.onNodeWithTag("browse-addresses").performClick()
+        compose.onNodeWithTag("address-group-west").performScrollTo().performClick()
+        compose.onNodeWithTag("address-group-west2").performScrollTo().performClick()
+        compose.onNodeWithTag("booth-search-toggle").assertDoesNotExist()
+        compose.onNodeWithTag("address-ancestor-west").assertHasClickAction()
+        shot("west2-address-browser")
+        compose.onNodeWithTag("address-group-west2/し").performScrollTo().performClick()
+        compose.onNodeWithTag("address-ancestor-west").performScrollTo().performClick()
+        compose.onNodeWithTag("address-group-west2").assertExists()
+        compose.onNodeWithTag("address-root").performClick()
+        compose.onNodeWithTag("address-group-west").assertExists()
+        compose.onNodeWithTag("address-close").performClick()
+        compose.onNodeWithTag("map-search").assertExists()
+    }
+
     @Test fun completePlacementSurvivesConfirmationAndEmptyReviewCanBeResetFromTheList() {
         prefs.edit().clear().commit()
         val artist = profile(1, "#C109 1日目 参加", "C109 1日目 西あ31ab").let {
@@ -177,7 +230,7 @@ class MapSearchIntegrationTest {
         restore.emulateSavedInstanceStateRestore()
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("search-booth-x:id:1-西あ-01").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("search-booth-x:id:1-西あ-01").performClick()
-        compose.onNodeWithTag("selected-table").assertTextEquals("西あ-01")
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals("西あ-01")
         compose.onNodeWithTag("booth-priority-西あ-01-MUST").performClick().assertIsSelected()
         shot("booth-location-details")
         compose.onNodeWithTag("booth-edit-x:id:1").performScrollTo().performClick()
@@ -244,7 +297,7 @@ class MapSearchIntegrationTest {
         compose.onNodeWithTag("map-search").assertDoesNotExist()
         scroll("search-booth-x:id:1-東W-48")
         compose.onNodeWithTag("search-booth-x:id:1-東W-48").performClick()
-        compose.onNodeWithTag("selected-table").assertTextEquals("東W-48")
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals("東W-48")
         compose.onNodeWithText("来自个人简介").assertExists()
         compose.onNode(isDialog()).assertDoesNotExist()
         shot("booth-details")

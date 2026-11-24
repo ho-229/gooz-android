@@ -19,6 +19,9 @@ import app.gooz.android.data.TourStop
 import app.gooz.android.data.VisitPriority
 import app.gooz.android.data.normalizeText
 import app.gooz.android.i18n.*
+import app.gooz.android.map.AddressGroup
+import app.gooz.android.map.caption
+import app.gooz.android.map.addressQuery
 import app.gooz.android.map.MapPlace
 import app.gooz.android.map.VenueMap
 import app.gooz.android.map.VenueTable
@@ -57,27 +60,46 @@ internal fun MapSearchPanel(venue: VenueMap, query: String, people: List<CluePer
     priorities: Map<String, VisitPriority>, onPriority: (AccountProfile, VisitPriority) -> Unit,
     onTable: (String) -> Unit, onPlace: (String) -> Unit,
     onOpen: (AccountProfile) -> Unit, modifier: Modifier, onEdit: (AccountProfile) -> Unit = {},
-    list: LazyListState = rememberLazyListState()) {
+    list: LazyListState = rememberLazyListState(), showBrowseAddresses: Boolean = false, day: Int = 1, onGroup: (AddressGroup) -> Unit = {}, onBrowseAddresses: () -> Unit = {}) {
     val strings = rememberStrings()
     val rows = remember(people, clues, plan.stops, priorities) { boothPersonRows(people, clues, plan.stops, priorities) }
-    LazyColumn(modifier.testTag("map-search-list"), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        items(places, key = { "place:${it.id}" }, contentType = { "place" }) { place ->
-            AppTextButton({ onPlace(place.id) }, Modifier.fillMaxWidth().testTag("map-place-${place.id}")) {
-                Text(place.name, Modifier.weight(1f)); Text(place.level)
+    val matching = remember(venue, query, day) {
+        val term = addressQuery(query)
+        if (term.isBlank()) emptyList() else venue.addressGroups.filter {
+            it.matches(term) && venue.addressTree.members(it).any { table -> day in table.days }
+        }
+    }
+    Column(modifier) {
+        if (showBrowseAddresses && venue.tables.isNotEmpty()) {
+            AppTextButton(onBrowseAddresses, Modifier.testTag("browse-addresses")) {
+                AppIcon(AppIcon.MapPin); Spacer(Modifier.width(8.dp)); Text(strings[R.string.browse_addresses])
             }
         }
-        items(tables, key = { "table:${it.id}" }, contentType = { "table" }) { table ->
-            AppTextButton({ onTable(table.id) }, Modifier.fillMaxWidth().testTag("map-result-${table.id}")) {
-                AppIcon(AppIcon.MapPin); Spacer(Modifier.width(8.dp)); Text(table.label, Modifier.weight(1f)); Text(strings[R.string.text_view_booth])
+        LazyColumn(Modifier.fillMaxSize().testTag("map-search-list"), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(matching.filter { group -> places.none { it.id == group.placeId } }, key = { "group:${it.id}" }) { group ->
+                AppTextButton({ onGroup(group) }, Modifier.fillMaxWidth()) {
+                    Text(venue.caption(group), Modifier.weight(1f))
+                    venue.addressTree.byId[group.parentId]?.let { parent -> Text(venue.caption(parent)) }
+                }
             }
-        }
-        if (people.isEmpty() && tables.isEmpty() && places.isEmpty()) item {
-            Text(if (query.isBlank()) strings[R.string.text_no_artist_clues_for_this_day_yet_import_your_following_list_to_ge] else strings[R.string.text_no_matches_try_another_keyword], style = MaterialTheme.typography.bodyMedium)
-        }
-        items(rows, key = { "person:${it.person.profile.account.key}" }, contentType = { "person" }) { row ->
-            val profile = row.person.profile
-            BoothProfile(venue, profile, row.person.clues, row.locations, row.priority,
-                { onPriority(profile, it) }, onTable, { onOpen(profile) }, onEdit = { onEdit(profile) })
+            items(places, key = { "place:${it.id}" }, contentType = { "place" }) { place ->
+                AppTextButton({ onPlace(place.id) }, Modifier.fillMaxWidth().testTag("map-place-${place.id}")) {
+                    Text(place.name, Modifier.weight(1f)); Text(place.level)
+                }
+            }
+            items(tables, key = { "table:${it.id}" }, contentType = { "table" }) { table ->
+                AppTextButton({ onTable(table.id) }, Modifier.fillMaxWidth().testTag("map-result-${table.id}")) {
+                    AppIcon(AppIcon.MapPin); Spacer(Modifier.width(8.dp)); Text(table.label, Modifier.weight(1f)); Text(strings[R.string.text_view_booth])
+                }
+            }
+            if (people.isEmpty() && tables.isEmpty() && places.isEmpty() && matching.isEmpty()) item {
+                Text(if (query.isBlank()) strings[R.string.text_no_artist_clues_for_this_day_yet_import_your_following_list_to_ge] else strings[R.string.text_no_matches_try_another_keyword], style = MaterialTheme.typography.bodyMedium)
+            }
+            items(rows, key = { "person:${it.person.profile.account.key}" }, contentType = { "person" }) { row ->
+                val profile = row.person.profile
+                BoothProfile(venue, profile, row.person.clues, row.locations, row.priority,
+                    { onPriority(profile, it) }, onTable, { onOpen(profile) }, onEdit = { onEdit(profile) })
+            }
         }
     }
 }
@@ -100,10 +122,15 @@ internal fun boothPersonRows(people: List<CluePerson>, clues: List<MapClue>, sto
 
 /** Kept outside scrolling details and lists, so search is always reachable. */
 @Composable
-internal fun BoothSearchHeader(event: String, day: Int, count: Int, query: String, open: Boolean,
+internal fun BoothSearchHeader(venue: VenueMap, day: Int, count: Int, query: String, open: Boolean,
     onToggle: () -> Unit, onQuery: (String) -> Unit, compact: Boolean = false) {
     val strings = rememberStrings()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val example = remember(venue, open, day) {
+        if (open) venue.addressGroups.firstNotNullOfOrNull { group ->
+            group.aliases.firstOrNull()?.let { alias -> venue.addressTree.booths(group.id, day).firstOrNull()?.let { "$alias ${it.mapLabel}" } }
+        } else null
+    }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     Column(Modifier.fillMaxWidth()) {
         if (!compact || !open) DrawerToolbar(strings[R.string.text_artists_with_clues, count]) {
@@ -114,7 +141,7 @@ internal fun BoothSearchHeader(event: String, day: Int, count: Int, query: Strin
         if (open) OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("map-search"),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus(); keyboard?.hide() }),
-            singleLine = true, placeholder = { Text(strings[R.string.text_search_day, event, day]) }, shape = MaterialTheme.shapes.medium,
+            singleLine = true, placeholder = { Text(example?.let { strings[R.string.search_booth_example, it] } ?: strings[R.string.text_search_day, venue.title, day]) }, shape = MaterialTheme.shapes.medium,
             leadingIcon = {
                 if (compact) AppIconButton(onToggle, Modifier.testTag("booth-search-toggle")) { AppIcon(AppIcon.ChevronUp, strings[R.string.text_collapse_booth_search]) }
                 else AppIcon(AppIcon.Search)

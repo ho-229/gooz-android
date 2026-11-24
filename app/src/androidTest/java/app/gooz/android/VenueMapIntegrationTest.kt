@@ -95,6 +95,8 @@ class VenueMapIntegrationTest {
         compose.onNodeWithTag("map-search-list").performScrollToNode(hasTestTag("map-place-station-kokusai"))
         compose.onNodeWithTag("map-place-station-kokusai").performClick()
         compose.onNodeWithTag("selected-place").assertTextEquals("国际展示场站")
+        compose.onNodeWithTag("map-search").assertDoesNotExist()
+        compose.onNodeWithTag("booth-search-toggle").assertDoesNotExist()
         compose.waitUntil(10_000) { main { abs(map.cameraPosition.target!!.latitude - 35.634443) < .00001 } }
         screenshot("map-station.png")
         compose.onNodeWithTag("drawer-search").performClick()
@@ -110,13 +112,13 @@ class VenueMapIntegrationTest {
         compose.onNodeWithTag("map-connections").performClick()
         compose.onNodeWithTag("map-focus-campus").performScrollTo().performClick()
         if (compose.onAllNodesWithTag("map-search").fetchSemanticsNodes().isEmpty()) compose.onNodeWithTag("booth-search-toggle").performClick()
-        compose.onNodeWithTag("map-search").performTextInput("测试画师")
+        compose.onNodeWithTag("map-search").performTextReplacement("测试画师")
         compose.waitUntil(10_000) { runCatching {
             compose.onNodeWithTag("map-search-list").performScrollToNode(hasTestTag("map-result-東A-01"))
         }.isSuccess }
         compose.onNodeWithTag("map-result-東A-01").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("selected-table").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("selected-table").assertTextEquals("東A-01")
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals("東A-01")
         compose.onNodeWithText("测试画师 X").assertExists()
         compose.onNodeWithText("测试画师 Pixiv").assertExists()
         map = nativeMap()
@@ -131,16 +133,26 @@ class VenueMapIntegrationTest {
         screenshot("map-selected.png")
         val adjacent = venue.byId.getValue("東A-02").center
         val nextPoint = LatLng(adjacent.y, adjacent.x)
+        // At booth scale the A-01 avatar can cover A-02. Tap a visible table face.
+        main { map.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(nextPoint, 22.0)) }
+        compose.waitUntil(10_000) { main {
+            val pointOnMap = map.projection.toScreenLocation(nextPoint)
+            map.queryRenderedFeatures(pointOnMap, "followed-avatar-markers").isEmpty() &&
+                map.queryRenderedFeatures(pointOnMap, "table-fill").any { it.getStringProperty("id") == "東A-02" }
+        } }
         val hit = main { map.projection.toScreenLocation(nextPoint) }
         compose.onNodeWithTag("venue-map").performTouchInput { click(Offset(hit.x, hit.y)) }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("selected-table") and hasText("東A-02")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("selected-table").assertTextEquals("東A-02")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("selected-table") and hasContentDescription("東A-02")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals("東A-02")
+        // Save the final view once the selection camera animation has completed.
+        compose.waitUntil(10_000) { main { kotlin.math.abs(map.cameraPosition.zoom - 20.0) < .001 } }
+        screenshot("map-adjacent-selected.png")
         // Recreate the composition and native view, including lifecycle disposal.
         restoration.emulateSavedInstanceStateRestore()
         compose.waitUntil(15_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         map = nativeMap()
         compose.waitUntil(10_000) { main { abs(map.cameraPosition.zoom - 20.0) < .1 } }
-        compose.onNodeWithTag("selected-table").assertTextEquals("東A-02")
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals("東A-02")
         // Double-tap is the native zoom gesture; no redundant zoom buttons overlay the map.
         val zoomPoint = main { map.projection.toScreenLocation(point) }
         compose.onNodeWithTag("venue-map").performTouchInput { doubleClick(Offset(zoomPoint.x, zoomPoint.y)) }
@@ -168,7 +180,7 @@ class VenueMapIntegrationTest {
             }
         })
         compose.waitUntil(10_000) { main { abs(map.cameraPosition.target!!.longitude - longitude) > 0.00001 } }
-        compose.onNodeWithTag("booth-close").performScrollTo().performClick()
+        compose.onNodeWithTag("booth-close").assertIsDisplayed().performClick()
         compose.onNodeWithTag("drawer-search").performClick()
         compose.onNodeWithTag("map-options").performClick()
         compose.onNodeWithTag("map-focus-east1").performScrollTo().performClick()
@@ -180,7 +192,7 @@ class VenueMapIntegrationTest {
         compose.onNodeWithTag("map-options").performClick()
         compose.onNodeWithTag("map-day-2").performClick()
         if (compose.onAllNodesWithTag("map-search").fetchSemanticsNodes().isEmpty()) compose.onNodeWithTag("booth-search-toggle").performClick()
-        compose.onNodeWithTag("map-search").performTextInput("N-01")
+        compose.onNodeWithTag("map-search").performTextReplacement("N-01")
         compose.waitUntil(10_000) { runCatching {
             compose.onNodeWithTag("map-search-list").performScrollToNode(hasText("没有匹配结果，试试其他关键词。"))
         }.isSuccess }
@@ -204,7 +216,7 @@ class VenueMapIntegrationTest {
                 compose.onNodeWithTag("map-search-list").performScrollToNode(hasTestTag("map-result-$id"))
             }.isSuccess }
             compose.onNodeWithTag("map-result-$id").performClick()
-            compose.onNodeWithTag("selected-table").assertTextEquals(id)
+            compose.onNodeWithTag("selected-table").assertContentDescriptionEquals(id)
             val table = venue.byId.getValue(id)
             compose.waitUntil(15_000) { main {
                 map.queryRenderedFeatures(map.projection.toScreenLocation(LatLng(table.center.y, table.center.x)), "table-fill")

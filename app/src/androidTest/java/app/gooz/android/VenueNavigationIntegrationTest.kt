@@ -242,7 +242,7 @@ class VenueNavigationIntegrationTest {
         compose.waitUntil(25_000) { compose.onAllNodesWithText("已自动结束导航").fetchSemanticsNodes().isNotEmpty() }
         screenshot("automatic-arrival")
         compose.onNodeWithTag("navigation-end").performClick()
-        compose.onNodeWithTag("selected-table").assertTextEquals("東A-01")
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals("東A-01")
     }
 
     @Test fun floorTransitionFollowsReportedFloorAndEndingCanBeCancelled() {

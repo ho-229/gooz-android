@@ -32,7 +32,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.*
 
-internal data class CameraCommand(val serial: Int, val target: String)
+internal data class CameraCommand(val serial: Int, val target: String, val group: AddressGroup? = null, val level: String? = null)
 
 @Composable
 internal fun NativeVenueMap(
@@ -46,6 +46,7 @@ internal fun NativeVenueMap(
     bottomCover: Dp = 0.dp, leftCover: Dp = 0.dp, tourStops: List<TourStop> = emptyList(), followedClues: List<MapClue> = emptyList(),
     onAr: (() -> Unit)? = null,
     deviceFix: NavigationFix? = null, measurement: NavigationFix? = null, deviceHeading: DeviceHeading = DeviceHeading(),
+    selectedGroup: AddressGroup? = null, onGroup: (AddressGroup) -> Unit = {},
 ) {
     val strings = rememberStrings()
     val context = LocalContext.current
@@ -56,6 +57,7 @@ internal fun NativeVenueMap(
     }
     val latestCamera by rememberUpdatedState(onCamera)
     val latestSelect by rememberUpdatedState(onSelect)
+    val latestGroup by rememberUpdatedState(onGroup)
     val latestSelectPlace by rememberUpdatedState(onSelectPlace)
     val latestReady by rememberUpdatedState(onReady)
     val latestError by rememberUpdatedState(onError)
@@ -125,6 +127,13 @@ internal fun NativeVenueMap(
                     if (transfer != null) { latestTransfer(transfer.getStringProperty("id")); return@addOnMapClickListener true }
                     val avatar = native.queryRenderedFeatures(point, "followed-avatar-markers").firstOrNull()
                     if (avatar != null) { latestSelect(avatar.getStringProperty("id")); return@addOnMapClickListener true }
+                    val label = native.queryRenderedFeatures(point, "address-child-labels", "blocks", "hall-labels", "subhall-labels").firstOrNull()
+                    if (label != null) {
+                        if (label.hasProperty("tableId")) latestSelect(label.getStringProperty("tableId"))
+                        else if (label.hasProperty("groupId")) latestGroup(venue.addressTree.byId.getValue(label.getStringProperty("groupId")))
+                        else latestSelectPlace(label.getStringProperty("id"))
+                        return@addOnMapClickListener true
+                    }
                     val exact = native.queryRenderedFeatures(point, "table-fill")
                     val hit = exact.firstOrNull() ?: native.queryRenderedFeatures(RectF(point.x-8, point.y-8, point.x+8, point.y+8), "table-fill").firstOrNull()
                     if (hit != null) { latestSelect(hit.getStringProperty("id")); true }
@@ -157,9 +166,10 @@ internal fun NativeVenueMap(
             mapView.onDestroy()
         }
     }
-    LaunchedEffect(renderer, day, viewedLevel, loadTables) { if (loadTables) renderer?.updateTables(day, viewedLevel) }
+    val showTables = loadTables || selectedGroup != null
+    LaunchedEffect(renderer, day, viewedLevel, showTables) { if (showTables) renderer?.updateTables(day, viewedLevel) }
     LaunchedEffect(renderer, day, viewedLevel, matched) { renderer?.updateMatched(day, viewedLevel, matched) }
-    LaunchedEffect(renderer, day, viewedLevel, selected, selectedPlace) { renderer?.updateSelection(day, viewedLevel, selected, selectedPlace) }
+    LaunchedEffect(renderer, day, viewedLevel, selected, selectedPlace, selectedGroup) { renderer?.updateSelection(day, viewedLevel, selected, selectedPlace, selectedGroup) }
     LaunchedEffect(renderer, showConnections) { renderer?.showConnections(showConnections) }
     val avatars = remember(followedClues, camera, viewedLevel) {
         if ((camera.getOrNull(2) ?: 0.0) < 18.5) emptyList()
@@ -172,7 +182,7 @@ internal fun NativeVenueMap(
         // outside the visible viewport when the drawer collapses after arrival.
         map?.moveCamera(CameraUpdateFactory.paddingTo(viewport[0], viewport[1], viewport[2], viewport[3]))
         if (positioned && !browsed && navigation?.follow != true) {
-            map?.focus(venue, command.target, navigation, viewport, deviceFix?.point ?: measurement?.point)
+            map?.focus(venue, command, day, navigation, viewport, deviceFix?.point ?: measurement?.point)
         }
     }
     LaunchedEffect(renderer, navigation?.previousTrail, navigation?.guiding, navigation?.route, navigation?.displayPath, navigation?.displayMetres, navigation?.progress?.metres, navigation?.progress?.level, navigation?.activeStep, navigation?.viewedLevel) { renderer?.updateNavigation(navigation) }
@@ -200,12 +210,12 @@ internal fun NativeVenueMap(
         if (!positioned) {
             if (restoredCamera.size == 4 && restoredCamera.all { it.isFinite() } && venue.contains(PlanPoint(restoredCamera[1], restoredCamera[0]))) native.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder()
                 .target(LatLng(restoredCamera[0], restoredCamera[1])).zoom(restoredCamera[2]).bearing(restoredCamera[3]).padding(viewport).build()))
-            else native.focus(venue, command.target, navigation, viewport, deviceFix?.point ?: measurement?.point)
+            else native.focus(venue, command, day, navigation, viewport, deviceFix?.point ?: measurement?.point)
             positioned = true
             appliedCommand = command.serial
         } else if (appliedCommand != command.serial) {
             browsed = false
-            native.focus(venue, command.target, navigation, viewport, deviceFix?.point ?: measurement?.point)
+            native.focus(venue, command, day, navigation, viewport, deviceFix?.point ?: measurement?.point)
             appliedCommand = command.serial
         }
     }
@@ -242,10 +252,19 @@ internal fun NativeVenueMap(
     }
 }
 
-private fun MapLibreMap.focus(venue: VenueMap, target: String, navigation: GuideOverlay?, viewport: DoubleArray, position: PlanPoint?) {
+private fun MapLibreMap.focus(venue: VenueMap, command: CameraCommand, day: Int, navigation: GuideOverlay?, viewport: DoubleArray, position: PlanPoint?) {
     // Bounds updates persist their padding. Always start from the layout's insets,
     // never from the previous camera fit (which already includes its margin).
     moveCamera(CameraUpdateFactory.paddingTo(viewport[0], viewport[1], viewport[2], viewport[3]))
+    val target = command.group?.placeId ?: command.target
+    command.group?.let { block ->
+        val points = venue.halls.firstOrNull { it.id == block.placeId }?.polygon
+            ?: venue.addressTree.members(block).filter { day in it.days && (command.level == null || it.level == command.level) }.flatMap { it.polygon }.toList()
+        if (points.isNotEmpty()) {
+            fitVisibleBounds(LatLngBounds.Builder().includes(points.map { it.latLng() }).build(), 36, viewport)
+            return
+        }
+    }
     if (target == "device-location") {
         position?.let { moveCamera(CameraUpdateFactory.newLatLngZoom(it.latLng(), 19.0)) }
         return

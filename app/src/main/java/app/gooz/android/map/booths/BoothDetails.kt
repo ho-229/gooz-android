@@ -3,10 +3,8 @@ package app.gooz.android.map.booths
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.gooz.android.R
 import app.gooz.android.analysis.AccountProfile
@@ -15,23 +13,17 @@ import app.gooz.android.i18n.*
 import app.gooz.android.map.VenueMap
 import app.gooz.android.map.VenueTable
 import app.gooz.android.ui.AppIcon
-import app.gooz.android.ui.AppIconButton
 import app.gooz.android.ui.AppTextButton
 import app.gooz.android.ui.IconLabel
 
 @Composable
-internal fun BoothDetails(venue: VenueMap, table: VenueTable, hallName: String, clues: List<MapClue>, priority: VisitPriority?,
-    onClose: () -> Unit, onPriority: (VisitPriority) -> Unit, onOpen: (AccountProfile) -> Unit,
+internal fun BoothDetails(venue: VenueMap, table: VenueTable, clues: List<MapClue>, priority: VisitPriority?,
+    onPriority: (VisitPriority) -> Unit, onOpen: (AccountProfile) -> Unit,
     onTable: (String) -> Unit, onNavigate: (() -> Unit)?, onEdit: (AccountProfile) -> Unit = {}) {
     val strings = rememberStrings()
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(table.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("selected-table"))
-                Text(listOf(hallName, table.level).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-            }
-            AppIconButton(onClose, Modifier.testTag("booth-close")) { AppIcon(AppIcon.X, strings[R.string.text_close_booth_details]) }
-        }
+        if (table.level.isNotBlank()) Text(table.level, style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         BoothPriority(priority, onPriority, "booth-priority-${table.id}")
         if (onNavigate != null) AppTextButton(onNavigate, Modifier.testTag("map-navigate")) { IconLabel(AppIcon.Route, strings[R.string.text_directions]) }
         if (clues.isEmpty()) Text(strings[R.string.text_no_followed_accounts_are_linked_to_this_booth], style = MaterialTheme.typography.bodySmall)

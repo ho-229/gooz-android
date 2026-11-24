@@ -5,6 +5,9 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.espresso.Espresso.onView
@@ -59,6 +62,89 @@ class BoothMapFeaturesTest {
             .outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
     }
+    @Test fun tappingPrintedLabelHighlightsOnlyItsBlock() {
+        val venue = fixtureVenue("c109")
+        val block = venue.addressTree.byId.getValue("east1/シ")
+        val label = venue.labels.first { it.groupId == block.id }
+        var camera by mutableStateOf(listOf(label.point.y, label.point.x, 20.0, 0.0))
+        var selection by mutableStateOf<AddressGroup?>(null)
+        var ready by mutableStateOf(false)
+        compose.setContent { GoozTheme {
+            NativeVenueMap(venue, 1, emptySet(), null, selection?.placeId, false, CameraCommand(0, "campus"),
+                camera, { camera = it }, {}, {}, { ready = true }, { throw AssertionError(it) },
+                Modifier.fillMaxSize().testTag("block-map"), selectedGroup = selection, onGroup = { selection = it })
+        } }
+        compose.waitUntil(25_000) { ready }
+        var point: Offset? = null
+        compose.waitUntil(15_000) {
+            native { map ->
+                val screen = map.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(label.point.y, label.point.x))
+                if (map.queryRenderedFeatures(screen, "blocks").any { it.getStringProperty("groupId") == block.id }) {
+                    point = Offset(screen.x, screen.y)
+                }
+            }
+            point != null
+        }
+        compose.onNodeWithTag("block-map").performTouchInput { click(checkNotNull(point)) }
+        compose.waitUntil(5_000) { selection == block }
+        val members = venue.addressTree.members(block).map { it.id }.toSet()
+        var rendered = emptySet<String>()
+        compose.waitUntil(10_000) {
+            native { map ->
+                rendered = map.queryRenderedFeatures(RectF(0f, 0f, 3000f, 3000f), "selected-area-fill")
+                    .map { it.getStringProperty("id") }.toSet()
+            }
+            rendered.size > 1
+        }
+        assertTrue(members.containsAll(rendered))
+    }
+
+    @Test fun hallLabelSelectsItsFootprintAndClearingRemovesIt() {
+        val venue = fixtureVenue("c109")
+        val hall = venue.placesById.getValue("east1")
+        var selected by mutableStateOf<String?>(null)
+        var camera by mutableStateOf(listOf(hall.point.y, hall.point.x, 17.0, 0.0))
+        var ready by mutableStateOf(false)
+        compose.setContent { GoozTheme {
+            NativeVenueMap(venue, 1, emptySet(), null, selected, false, CameraCommand(0, hall.id),
+                camera, { camera = it }, {}, { selected = it }, { ready = true }, { throw AssertionError(it) },
+                Modifier.fillMaxSize().testTag("hall-map"), selectedGroup = venue.addressTree.byPlace[selected])
+        } }
+        compose.waitUntil(25_000) { ready }
+        var hit: Offset? = null
+        compose.waitUntil(10_000) {
+            native { map ->
+                val screen = map.projection.toScreenLocation(hall.point.latLng())
+                if (map.queryRenderedFeatures(screen, "hall-labels").any { it.getStringProperty("id") == hall.id }) {
+                    hit = Offset(screen.x, screen.y)
+                }
+            }
+            hit != null
+        }
+        compose.onNodeWithTag("hall-map").performTouchInput { click(checkNotNull(hit)) }
+        compose.waitUntil(5_000) { selected == hall.id }
+        fun highlighted(): Boolean {
+            var filled = false
+            native { map ->
+                val center = map.projection.toScreenLocation(hall.point.latLng())
+                filled = map.queryRenderedFeatures(center, "selected-area-fill").isNotEmpty()
+            }
+            return filled
+        }
+        compose.waitUntil(10_000) { highlighted() }
+        var children = emptySet<String>()
+        compose.waitUntil(10_000) {
+            native { map ->
+                children = map.queryRenderedFeatures(RectF(0f, 0f, 3000f, 3000f), "address-child-labels")
+                    .map { it.getStringProperty("groupId") }.toSet()
+            }
+            children.isNotEmpty()
+        }
+        assertTrue(children.all { venue.addressTree.byId.getValue(it).parentId == "east1" })
+        compose.runOnIdle { selected = null }
+        compose.waitUntil(10_000) { !highlighted() }
+    }
+
     @OptIn(DelicateCoilApi::class)
     @Test fun avatarsRenderAtBoothsAndFloorSymbolsScaleAtTheirTrueAnchor() {
         val context = instrumentation.targetContext

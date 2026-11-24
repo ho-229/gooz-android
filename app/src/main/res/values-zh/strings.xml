@@ -470,4 +470,6 @@
     <string name="pos_camera_failed">相机未能完成扫描，请重试。</string>
     <string name="ar_return_map">返回地图</string>
     <string name="ar_open">打开 AR 相机</string>
+    <string name="search_booth_example">搜索画师或摊位，如 %1$s</string>
+    <string name="browse_addresses">浏览摊位地址</string>
 </resources>

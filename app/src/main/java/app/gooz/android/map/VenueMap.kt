@@ -14,11 +14,11 @@ data class PlanPoint(val x: Double, val y: Double)
 data class VenueHall(val id: String, val name: String, val polygon: List<PlanPoint>, val level: String, val note: String, val closed: Boolean)
 data class MapPlace(val id: String, val name: String, val point: PlanPoint, val kind: String, val level: String, val note: String, val aliases: String)
 data class MapConnection(val id: String, val name: String, val points: List<PlanPoint>, val level: String, val note: String)
-data class MapLabel(val text: String, val point: PlanPoint, val hall: String)
+data class MapLabel(val groupId: String, val point: PlanPoint)
 data class VenueTable(
     val id: String,
     val routingArea: String?,
-    val labelGroup: String?,
+    val addressParentId: String?,
     val label: String,
     val mapLabel: String,
     val level: String,
@@ -33,9 +33,10 @@ data class VenueMap(val event: String, val halls: List<VenueHall>, val tables: L
     val places: List<MapPlace>, val connections: List<MapConnection>, val bounds: List<Double>, val overview: List<Double>,
     val dates: List<String>,
     val admissionConfirmed: Boolean = true, val sourceUrl: String = "", val seriesId: String = "", val venueId: String = "", val timeZone: String = "UTC",
-    val eventDigest: String = "", val rules: EventRules = EventRules(), val title: String = event, val basemap: String = "venue-only", val admissions: List<Admission> = emptyList()) {
+    val eventDigest: String = "", val rules: EventRules = EventRules(), val title: String = event, val basemap: String = "venue-only", val admissions: List<Admission> = emptyList(), val addressGroups: List<AddressGroup> = emptyList()) {
     val days get() = 1..dates.size
     val byId = tables.associateBy { it.id }
+    val addressTree = AddressTree(addressGroups, tables)
     val placesById = places.associateBy { it.id }
     private val addresses = buildMap<String, MutableSet<VenueTable>> {
         for (table in tables) for (name in table.aliases + table.label)
@@ -72,7 +73,7 @@ data class VenueMap(val event: String, val halls: List<VenueHall>, val tables: L
             }
             val tables = event.getJSONArray("booths").objects().map {
                 val days = it.getJSONArray("days")
-                VenueTable(it.getString("id"), it.optString("routingArea").ifBlank { null }, it.optString("labelGroup").ifBlank { null }, it.getString("label"),
+                VenueTable(it.getString("id"), it.optString("routingArea").ifBlank { null }, it.optString("addressParentId").ifBlank { null }, it.getString("label"),
                     it.optString("mapLabel", it.getString("label")), it.getString("levelId"), it.optJSONArray("aliases")?.strings().orEmpty(), it.optString("approachNodeId").ifBlank { null },
                     it.getJSONArray("polygon").points(), (0 until days.length()).map(days::getInt).toSet())
             }
@@ -82,7 +83,7 @@ data class VenueMap(val event: String, val halls: List<VenueHall>, val tables: L
             dates.forEach { java.time.LocalDate.parse(it) }
             require(tables.all { t -> t.polygon.size >= 3 && t.days.isNotEmpty() && t.days.all { it in 1..dates.size } && (t.approachNodeId != null || halls.any { it.id == t.routingArea }) })
             val map = VenueMap(event.getString("editionId"), halls, tables, event.getJSONArray("labels").objects().map {
-                MapLabel(it.getString("text"), PlanPoint(it.getDouble("x"), it.getDouble("y")), it.getString("hall"))
+                MapLabel(it.getString("groupId"), PlanPoint(it.getDouble("x"), it.getDouble("y")))
             }, root.getJSONArray("places").objects().map { p ->
                 MapPlace(p.getString("id"), p.getString("name"), p.getJSONArray("point").point(), p.getString("kind"),
                     p.getString("level"), p.getString("note"), p.getString("aliases"))
@@ -91,7 +92,12 @@ data class VenueMap(val event: String, val halls: List<VenueHall>, val tables: L
             }, root.getJSONArray("bounds").doubles(), root.getJSONArray("overview").doubles(),
                 dates = dates, admissionConfirmed = event.optBoolean("admissionConfirmed", true), sourceUrl = event.optString("sourceUrl"),
                 seriesId = event.getString("seriesId"), venueId = root.getString("id"), timeZone = java.time.ZoneId.of(event.getString("timeZone")).id,
-                eventDigest = digest, rules = EventRules.parse(event, dates.size), title = event.optString("title", event.getString("editionId")), basemap = root.getString("basemap"), admissions = event.getJSONArray("admissions").objects().map(Admission::parse))
+                eventDigest = digest, rules = EventRules.parse(event, dates.size), title = event.optString("title", event.getString("editionId")), basemap = root.getString("basemap"), addressGroups = event.optJSONArray("addressGroups")?.objects().orEmpty().map {
+                    AddressGroup(it.getString("id"), it.optString("parentId").ifBlank { null }, it.getString("label"),
+                        it.optJSONArray("aliases")?.strings().orEmpty(), it.optString("placeId").ifBlank { null })
+                }, admissions = event.getJSONArray("admissions").objects().map(Admission::parse))
+            require(map.addressGroups.all { it.placeId == null || it.placeId in map.placesById })
+            require(map.labels.all { it.groupId in map.addressTree.byId && map.contains(it.point) })
             require(map.bounds.size == 4 && map.overview.size == 4)
             require(map.placesById.size == map.places.size)
             require((halls.flatMap { it.polygon } + tables.flatMap { it.polygon } + map.places.map { it.point }).all(map::contains))

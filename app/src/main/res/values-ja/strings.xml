@@ -470,4 +470,6 @@
     <string name="pos_camera_failed">スキャンできませんでした。もう一度お試しください。</string>
     <string name="ar_return_map">地図に戻る</string>
     <string name="ar_open">AR カメラを開く</string>
+    <string name="search_booth_example">作家・スペースを検索（例：%1$s）</string>
+    <string name="browse_addresses">配置から探す</string>
 </resources>

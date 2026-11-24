@@ -4,6 +4,7 @@ import app.gooz.android.analysis.AccountProfile
 import app.gooz.android.analysis.ClueContext
 import app.gooz.android.map.VenueTable
 import app.gooz.android.map.VenueMap
+import app.gooz.android.map.findGroupAddress
 
 data class MapClue(val profile: AccountProfile, val tableId: String, val day: Int?, val address: String, val excerpt: String,
     val needsConfirmation: Boolean = false)
@@ -27,10 +28,12 @@ internal fun matchingBooths(venue: VenueMap, query: String, day: Int, clues: Lis
     val term = query.trim()
     if (term.isEmpty()) return emptyList()
     val exactIds = venue.candidates(term, day).map { it.id }.toSet()
+    val numbered = venue.findGroupAddress(term, day)
     val accounts = people.map { it.profile.account.key }.toSet()
     val artistBooths = clues.filter { it.profile.account.key in accounts }.map { it.tableId }.toSet()
-    return venue.tables.asSequence().filter { table ->
+    val matches = venue.tables.asSequence().filter { table ->
         day in table.days && (table.id in exactIds || table.id in artistBooths ||
             (exactIds.isEmpty() && (term in table.label || table.aliases.any { term in it })))
-    }.take(20).toList()
+    }
+    return (numbered.asSequence() + matches).distinctBy { it.id }.take(20).toList()
 }

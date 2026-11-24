@@ -55,11 +55,13 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
         }), geometryOptions()))
         target.addLayer(LineLayer("connection-casing", "connections").withProperties(lineColor("#FFFFFF"), lineWidth(7f)))
         target.addLayer(LineLayer("connection-lines", "connections").withProperties(lineColor("#CF523B"), lineWidth(3.5f), lineDasharray(arrayOf(2f, 1.2f))))
-        listOf("tables", "matched", "selected", "block-labels", "table-labels", "selected-place").forEach {
+        listOf("tables", "matched", "selected", "block-labels", "table-labels", "selected-place", "selected-area", "address-children").forEach {
             target.addSource(GeoJsonSource(it, collection(emptyList()), geometryOptions()))
         }
         target.addLayer(FillLayer("table-fill", "tables").withProperties(fillColor("#D3D6CD"), fillOutlineColor("#8A9187")).apply { minZoom = 17f })
         target.addLayer(FillLayer("matched-fill", "matched").withProperties(fillColor("#555555"), fillOutlineColor("#171717")).apply { minZoom = 17f })
+        target.addLayer(FillLayer("selected-area-fill", "selected-area").withProperties(fillColor("#CF523B"), fillOpacity(.30f)))
+        target.addLayer(LineLayer("selected-area-edge", "selected-area").withProperties(lineColor("#B4422E"), lineWidth(2f)))
         target.addLayer(FillLayer("selected-fill", "selected").withProperties(fillColor("#CF523B")))
         target.addLayer(LineLayer("selected-edge", "selected").withProperties(lineColor("#CF523B"), lineWidth(3f)))
         target.addLayer(CircleLayer("place-marker", "selected-place").withProperties(circleColor("#CF523B"), circleRadius(7f), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)))
@@ -81,6 +83,7 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
             sprites["place-${place.id}"] = labelBitmap(caption, if (place.kind == "hall") 36f else 30f,
                 if (closed) Color.rgb(103, 103, 100) else Color.rgb(42, 42, 40))
             Feature.fromGeometry(place.point.geoPoint()).apply {
+                addBooleanProperty("nestedHall", place.kind == "hall" && venue.addressTree.byPlace[place.id]?.parentId != null)
                 addStringProperty("id", place.id); addStringProperty("kind", place.kind); addStringProperty("label", "place-${place.id}")
             }
         }
@@ -89,16 +92,15 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
         target.addLayer(SymbolLayer("place-labels", "places").withFilter(neq(get("kind"), literal("hall"))).withProperties(
             iconImage(get("label")), iconAllowOverlap(false), iconPadding(6f),
         ).apply { minZoom = 14f })
-        // Hall names take placement priority over nearby secondary landmarks.
-        // The west/south labels previously overlapped their own 1F sub-halls.
         target.addLayer(SymbolLayer("hall-labels", "places").withFilter(all(eq(get("kind"), literal("hall")),
-            not(match(get("id"), literal(false), stop("west1", true), stop("west2", true), stop("south1", true), stop("south2", true))))).withProperties(
+            eq(get("nestedHall"), literal(false)))).withProperties(
             iconImage(get("label")), iconAllowOverlap(false), iconPadding(2f),
         ).apply { maxZoom = 18.8f })
-        target.addLayer(SymbolLayer("subhall-labels", "places").withFilter(match(get("id"), literal(false),
-            stop("west1", true), stop("west2", true), stop("south1", true), stop("south2", true))).withProperties(
+        target.addLayer(SymbolLayer("subhall-labels", "places").withFilter(eq(get("nestedHall"), literal(true))).withProperties(
             iconImage(get("label")), iconAllowOverlap(false), iconPadding(6f),
         ).apply { minZoom = 17.5f; maxZoom = 18.8f })
+        target.addLayer(SymbolLayer("address-child-labels", "address-children").withProperties(
+            iconImage(get("label")), iconAllowOverlap(false), iconPadding(3f)))
         NavigationStyle.attach(target)
         avatarStyle.attach(target)
         tourStyle.attach(target)
@@ -133,7 +135,7 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
         if (!tableLabelsLoaded) {
             val sprites = withContext(Dispatchers.Default) {
                 val labels = venue.tables.mapTo(mutableSetOf()) { it.mapLabel }
-                venue.labels.mapTo(labels) { it.text }
+                venue.addressGroups.mapTo(labels) { it.label }
                 labels.associateTo(HashMap()) { "label-$it" to labelBitmap(it) }
             }
             target.addImages(sprites)
@@ -141,10 +143,18 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
         }
         val (tables, numbers, blocks) = withContext(Dispatchers.Default) {
             val visible = venue.tables.filter { day in it.days && (level == null || it.level == level) }
-            val openBlocks = visible.mapTo(hashSetOf()) { it.routingArea to it.labelGroup }
+            val openGroups = mutableSetOf<String>()
+            for (parent in visible.mapNotNull { it.addressParentId }.distinct()) {
+                var id: String? = parent
+                while (id != null && openGroups.add(id)) id = venue.addressTree.byId.getValue(id).parentId
+            }
             Triple(collection(visible.map { it.feature() }),
                 collection(visible.map { table -> labelFeature(table.center, table.mapLabel) }),
-                collection(venue.labels.filter { (it.hall to it.text) in openBlocks }.map { labelFeature(it.point, it.text) }))
+                collection(venue.labels.filter { it.groupId in openGroups }.map { label ->
+                    labelFeature(label.point, venue.addressTree.byId.getValue(label.groupId).label).apply {
+                        addStringProperty("groupId", label.groupId)
+                    }
+                }))
         }
         target.getSourceAs<GeoJsonSource>("tables")?.setGeoJson(tables)
         target.getSourceAs<GeoJsonSource>("table-labels")?.setGeoJson(numbers)
@@ -166,10 +176,34 @@ internal class VenueStyle(private val venue: VenueMap, private val indoor: Indoo
         day in it.days && (level == null || it.level == level)
     }
 
-    fun updateSelection(day: Int, level: String?, selected: String?, place: String?) {
+    fun updateSelection(day: Int, level: String?, selected: String?, place: String?, group: AddressGroup?) {
         val target = style ?: return
+        val hall = venue.halls.firstOrNull { it.id == (group?.placeId ?: place) }
+        val area = when {
+            hall != null -> listOf(Feature.fromGeometry(polygon(hall.polygon)))
+            group != null -> venue.addressTree.members(group).filter { day in it.days && (level == null || it.level == level) }.map { it.feature() }.toList()
+            else -> emptyList()
+        }
+        val children = buildList {
+            if (group == null) return@buildList
+            for (child in venue.addressTree.children(group.id, day)) {
+                val first = venue.addressTree.members(child).firstOrNull { day in it.days && (level == null || level == it.level) } ?: continue
+                val anchor = venue.placesById[child.placeId]?.point ?: venue.labels.firstOrNull { it.groupId == child.id }?.point ?: first.center
+                add(labelFeature(anchor, child.label).apply {
+                    addStringProperty("groupId", child.id)
+                    child.placeId?.let { addStringProperty("label", "place-$it") }
+                })
+            }
+            for (table in venue.addressTree.booths(group.id, day)) {
+                if (level == null || table.level == level) add(labelFeature(table.center, table.mapLabel).apply {
+                    addStringProperty("tableId", table.id)
+                })
+            }
+        }
+        target.getSourceAs<GeoJsonSource>("address-children")?.setGeoJson(collection(children))
+        target.getSourceAs<GeoJsonSource>("selected-area")?.setGeoJson(collection(area))
         target.getSourceAs<GeoJsonSource>("selected")?.setGeoJson(collection(listOfNotNull(visibleTable(selected, day, level)?.feature())))
-        val marker = venue.placesById[place]?.let { Feature.fromGeometry(it.point.geoPoint()) }
+        val marker = venue.placesById[place]?.takeIf { group == null }?.let { Feature.fromGeometry(it.point.geoPoint()) }
         target.getSourceAs<GeoJsonSource>("selected-place")?.setGeoJson(collection(listOfNotNull(marker)))
     }
 

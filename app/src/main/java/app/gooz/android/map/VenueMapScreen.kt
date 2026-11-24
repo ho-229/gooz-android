@@ -96,7 +96,12 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
         searchNotice?.let { app.gooz.android.ui.SystemNotice.show(context, it); searchNotice = null }
     }
     var selected by rememberSaveable { mutableStateOf(initialAddress?.let { venue.resolve(it, day) }) }
-    var selectedPlace by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedAreaId by rememberSaveable { mutableStateOf<String?>(null) }
+    var returnGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var atAddressRoot by rememberSaveable { mutableStateOf(false) }
+    var browsingGroup by rememberSaveable { mutableStateOf(false) }
+    val selectedGroup = selectedAreaId?.takeIf { browsingGroup }?.let(venue.addressTree.byId::get)
+    val placeId = if (selectedGroup == null) selectedAreaId else selectedGroup.placeId
     var showConnections by rememberSaveable { mutableStateOf(true) }
     var camera by rememberSaveable { mutableStateOf(emptyList<Double>()) }
     var commandSerial by rememberSaveable { mutableIntStateOf(0) }
@@ -337,15 +342,43 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
                 if (!cameraOnly && position.fix == null && position.observation == null) position.select(PositionMode.DEVICE)
             })
     }
+    fun closeDetails() {
+        selected = null
+        selectedAreaId = null
+        atAddressRoot = false
+    }
+    fun openAddressRoot() {
+        closeDetails()
+        atAddressRoot = true
+        drawerRequest++
+        focus.clearFocus()
+        keyboard?.hide()
+    }
     fun select(id: String) {
+        atAddressRoot = false
+        returnGroupId = selectedGroup?.id
         if (live) navigation = navigation.copy(follow = false)
         val table = venue.byId[id]
         manualLevel = table?.level
         manualBuilding = table?.let { indoor.focused(it.center, 20.0)?.id }
-        drawerRequest++; drawerTab = "search"; selected = id; selectedPlace = null; focus.clearFocus(); keyboard?.hide(); command(id) }
-    fun selectPlace(id: String) {
+        drawerRequest++; drawerTab = "search"; selected = id; selectedAreaId = null; focus.clearFocus(); keyboard?.hide(); command(id) }
+    fun inspectArea(id: String, group: AddressGroup?) {
+        atAddressRoot = false
+        browsingGroup = group != null
+        val place = venue.placesById[if (group != null) group.placeId else id]
+        val members = group?.let(venue.addressTree::members).orEmpty().filter { day in it.days }
+        val member = if (place == null) members.firstOrNull { it.level == viewedLevel } ?: members.firstOrNull() else null
+        val anchor = place?.point ?: member?.center
+        manualLevel = member?.level ?: place?.level
+        manualBuilding = anchor?.let { indoor.focused(it, 20.0)?.id }
         if (live) navigation = navigation.copy(follow = false)
-        drawerRequest++; drawerTab = "search"; selected = null; selectedPlace = id; focus.clearFocus(); keyboard?.hide(); command(id) }
+        drawerRequest++; drawerTab = "search"; selected = null; selectedAreaId = id; focus.clearFocus(); keyboard?.hide(); command(id)
+    }
+    fun selectGroup(group: AddressGroup) = inspectArea(group.id, group)
+    fun selectPlace(id: String) {
+        val group = venue.addressTree.byPlace[id]
+        if (group != null) selectGroup(group) else inspectArea(id, null)
+    }
     fun beginGuide(id: String) {
         startPositioning()
         tourActive = false; drawerTab = "tour"
@@ -394,7 +427,7 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
         guide = GuideSession().begin(first.route.destination.id, day, first.route.destination.id)
             .chooseOrigin(first.route.origin.id).copy(stage = GuideStage.GUIDING)
         navigation = NavigationState(progress = first.initial())
-        tourActive = true; drawerTab = "tour"; selected = null; selectedPlace = null
+        tourActive = true; drawerTab = "tour"; closeDetails()
         previewStep = null; manualLevel = null; manualBuilding = null
         query = ""; focus.clearFocus(); keyboard?.hide(); command("guide-location")
     }
@@ -480,25 +513,29 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
     }
     LaunchedEffect(tourRoute) { if (tourRoute != null && !navigating && drawerTab == "tour") command("guide-route") }
     val table = selected?.let(venue.byId::get)
+    val inspectingDetails = activeDrawerTab == "search" &&
+        (editingAccount != null || selected != null || selectedAreaId != null || atAddressRoot)
     Scaffold { insets ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()) {
             val landscape = maxWidth >= 600.dp && maxWidth > maxHeight
                 val detail: @Composable () -> Unit = {
-                    table?.let { selectedTable -> BoothDetails(venue, selectedTable, venue.placesById[selectedTable.routingArea]?.name.orEmpty(),
+                    table?.let { selectedTable -> BoothDetails(venue, selectedTable,
                         today.filter { it.tableId == selectedTable.id },
                         tour.stops.find { it.tableId == selectedTable.id }?.priority ?: cluePriorities["booth:${selectedTable.id}"],
-                        { selected = null },
                         { labelBooth(selectedTable.id, it) }, onOpenProfile,
                         ::select,
                         if (navigating) null else ({ beginGuide(selectedTable.id) }), onEdit = { editingAccount = it.account.key }) }
-                    selectedPlace?.let(venue.placesById::get)?.let { place ->
+                    if (selectedGroup != null || atAddressRoot) {
+                        AddressChildren(venue, selectedGroup?.id, day, ::selectGroup, ::select)
+                    }
+                    placeId?.let(venue.placesById::get)?.let { place ->
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selectedGroup == null) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(place.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("selected-place"))
                                     Text(place.level, style = MaterialTheme.typography.labelSmall)
                                 }
-                                AppIconButton({ selectedPlace = null }) { AppIcon(AppIcon.X, strings[R.string.text_close_details]) }
+                                AppIconButton(::closeDetails) { AppIcon(AppIcon.X, strings[R.string.text_close_details]) }
                             }
                             Text(place.note, style = MaterialTheme.typography.bodySmall)
                             if (!navigating && navigator.targets(venue, place.id).isNotEmpty() && venue.halls.none { it.id == place.id && it.closed }) {
@@ -511,12 +548,13 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
                     BoxWithConstraints(modifier) {
                         val shortMap = maxHeight - bottomCover < 260.dp
                         key(renderKey) {
-                            NativeVenueMap(venue, day, highlighted, selected, selectedPlace, showConnections && !navigating, CameraCommand(commandSerial, commandTarget), camera,
+                            NativeVenueMap(venue, day, highlighted, selected, placeId, showConnections && !navigating, CameraCommand(commandSerial, commandTarget, selectedGroup?.takeIf { it.id == commandTarget }, manualLevel), camera,
                                 { camera = it }, ::select, ::selectPlace,
                                 { ready = true }, { renderError = it }, Modifier.fillMaxSize().testTag("venue-map")
                                     .semantics { stateDescription = if (ready) strings[R.string.text_map_ready] else strings[R.string.text_loading_map] }, overlay,
                                 { navigation = navigation.copy(follow = false) }, indoor, building, viewedLevel ?: if (live) navigation.progress.level else null,
                                 { selectedTransfer = it }, bottomCover, leftCover, if (navigating && !tourActive) emptyList() else tour.stops, followedClues = today, deviceFix = fix, measurement = position.measurement, deviceHeading = deviceHeading,
+                                selectedGroup = selectedGroup, onGroup = ::selectGroup,
                                 onAr = if (live && !navigation.progress.arrived || position.needsCalibration || position.mode == PositionMode.LANDMARKS) ::openAr else null)
                         }
                         val guidanceModifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
@@ -582,8 +620,8 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
             MapDrawerLayout(
                 active = active,
                 live = live && activeDrawerTab == "tour", tourNavigation = live && tourActive,
-                inspecting = activeDrawerTab == "search" && (editingAccount != null || selected != null || selectedPlace != null),
-                expandKey = if (live && activeDrawerTab == "tour") "navigation-live" else if (navigating && activeDrawerTab == "tour") "navigation-${guide.stage}" else if (drawerRequest == 0 && initialAddress == null) "" else "$drawerTab:$selected:$selectedPlace:$drawerRequest",
+                inspecting = inspectingDetails,
+                expandKey = if (live && activeDrawerTab == "tour") "navigation-live" else if (navigating && activeDrawerTab == "tour") "navigation-${guide.stage}" else if (drawerRequest == 0 && initialAddress == null) "" else "$drawerTab:$selected:$selectedAreaId:$drawerRequest",
                 actionHeight = (if (transferAtPosition != null) 48.dp else 0.dp),
                 header = { compact ->
                     if (transferAtPosition != null) AppTextButton({
@@ -602,7 +640,7 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
                         IconLabel(AppIcon.ArrowUpDown, strings[R.string.pos_reached_floor, transferAtPosition.endLevel])
                     }
                     if (!compact) MapDrawerTabs(activeDrawerTab) { id ->
-                        if (id == "search") { selected = null; selectedPlace = null; editingAccount = null }
+                        if (id == "search") { closeDetails(); editingAccount = null }
                         drawerTab = id; drawerRequest++
                         focus.clearFocus(); keyboard?.hide()
 
@@ -618,7 +656,7 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
                             AppIconButton(onSettings, Modifier.testTag("app-settings")) { AppIcon(AppIcon.Settings, strings[R.string.text_settings]) }
                         }
                         if (!navigating) MapOptions(venue, day, showConnections,
-                            { day = it; selected = null; selectedPlace = null },
+                            { day = it; closeDetails() },
                             { id -> command(id) }, { showConnections = !showConnections }, { info = true },
                             Modifier.testTag("map-event"), enabled = !sorting)
                         }
@@ -644,38 +682,50 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
                             onDragStart = { dragStart = tour.stops },
                             onDragEnd = { dragStart?.let { history.value = history.value.record(it, tour.stops) }; dragStart = null },
                             canStartPosition = requestLocation, hasFollowing = profiles.isNotEmpty(),
-                            onBrowseBooths = { selected = null; selectedPlace = null; query = ""; searchOpen = false; drawerTab = "search"; drawerRequest++ })
+                            onBrowseBooths = { closeDetails(); query = ""; searchOpen = false; drawerTab = "search"; drawerRequest++ })
                         "following" -> Box(modifier) {
                             if (followingContent != null) followingContent()
                             else AppTextButton(onBack) { Text(strings[R.string.text_open_following_list]) }
                         }
                         else -> BoxWithConstraints(modifier) {
-                        val compactSearch = maxHeight < 240.dp
-                        Column(Modifier.fillMaxSize()) {
-                    val editProfile = resolvedProfiles.find { it.account.key == editingAccount }
-                    if (editProfile == null) BoothSearchHeader(venue.title, day, people.size, query, searchOpen,
-                        { searchOpen = !searchOpen; drawerRequest++; focus.clearFocus(); keyboard?.hide()
-                            if (searchOpen) { selected = null; selectedPlace = null } },
-                        { query = it; searchNotice = null; selected = null; selectedPlace = null }, compactSearch)
-                    if (editProfile != null) BoothLocationEditor(editProfile, venue, day, locations[editProfile.account.key],
-                        { editingAccount = null; focus.clearFocus(); keyboard?.hide() }, { location ->
-                            locations = if (location == null) locations - editProfile.account.key else locations + (editProfile.account.key to location)
-                            editingAccount = null; selected = null; selectedPlace = null
-                            focus.clearFocus(); keyboard?.hide()
-                        }, Modifier.weight(1f))
-                    else if (table == null && selectedPlace == null) MapSearchPanel(venue, query, people, results, placeResults,
-                            today, tour, cluePriorities, labelPerson, ::select, ::selectPlace,
-                            onOpenProfile, Modifier.weight(1f), onEdit = { editingAccount = it.account.key }, list = boothList)
-                        else Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                            if (navigating) AppTextButton({ drawerTab = "tour" }, Modifier.testTag("booth-return-navigation")) { IconLabel(AppIcon.ChevronLeft, strings[R.string.text_back_to_tour_stops]) }
-                            detail()
-                            table?.let { target ->
-                                AppButton({ updateTour(withLabels(tour.add(target.id))); drawerTab = "tour" }, Modifier.fillMaxWidth().padding(16.dp).testTag("tour-add-selected")) {
-                                    Text(if (tour.stops.any { it.tableId == target.id }) strings[R.string.text_in_your_route_view] else strings[R.string.text_add_to_tour_route])
+                            val compactSearch = maxHeight < 240.dp
+                            val editProfile = resolvedProfiles.find { it.account.key == editingAccount }
+                            Column(Modifier.fillMaxSize()) {
+                                when {
+                                    editProfile != null -> BoothLocationEditor(editProfile, venue, day, locations[editProfile.account.key],
+                                        { editingAccount = null; focus.clearFocus(); keyboard?.hide() }, { location ->
+                                            locations = if (location == null) locations - editProfile.account.key else locations + (editProfile.account.key to location)
+                                            editingAccount = null; closeDetails()
+                                            focus.clearFocus(); keyboard?.hide()
+                                        }, Modifier.weight(1f))
+                                    table == null && selectedAreaId == null && !atAddressRoot -> {
+                                        BoothSearchHeader(venue, day, people.size, query, searchOpen,
+                                            { searchOpen = !searchOpen; drawerRequest++; focus.clearFocus(); keyboard?.hide() },
+                                            { query = it; searchNotice = null }, compactSearch)
+                                        MapSearchPanel(venue, query, people, results, placeResults, today, tour, cluePriorities,
+                                            labelPerson, ::select, ::selectPlace, onOpenProfile, Modifier.weight(1f),
+                                            onEdit = { editingAccount = it.account.key }, list = boothList, showBrowseAddresses = searchOpen,
+                                            day = day, onGroup = ::selectGroup, onBrowseAddresses = ::openAddressRoot)
+                                    }
+                                    else -> {
+                                        if (atAddressRoot || selectedGroup != null || table != null) {
+                                            AddressPathBar(venue, selectedGroup ?: venue.addressTree.byId[table?.addressParentId], table,
+                                                ::openAddressRoot, ::selectGroup, ::closeDetails)
+                                        }
+                                        key(selected, selectedAreaId, atAddressRoot) {
+                                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                                                if (navigating) AppTextButton({ drawerTab = "tour" }, Modifier.testTag("booth-return-navigation")) { IconLabel(AppIcon.ChevronLeft, strings[R.string.text_back_to_tour_stops]) }
+                                                detail()
+                                                table?.let { target ->
+                                                    AppButton({ updateTour(withLabels(tour.add(target.id))); drawerTab = "tour" }, Modifier.fillMaxWidth().padding(16.dp).testTag("tour-add-selected")) {
+                                                        Text(if (tour.stops.any { it.tableId == target.id }) strings[R.string.text_in_your_route_view] else strings[R.string.text_add_to_tour_route])
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                        }
-                        }
                         }
                     }
                     }
@@ -684,9 +734,13 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
         }
     }
     // Details consume Back before the drawer collapses. List state lives above both screens.
-    BackHandler(active && activeDrawerTab == "search" && (editingAccount != null || selected != null || selectedPlace != null)) {
+    BackHandler(active && inspectingDetails) {
         if (editingAccount != null) { editingAccount = null; focus.clearFocus(); keyboard?.hide() }
-        else { selected = null; selectedPlace = null }
+        else {
+            val parent = if (table != null) returnGroupId else selectedGroup?.parentId
+            val group = venue.addressTree.byId[parent]
+            if (group != null) selectGroup(group) else closeDetails()
+        }
     }
     selectedTransfer?.let { id -> indoor.transfers.find { it.id == id } }?.let { transfer ->
         FloorTransferDialog(transfer) { selectedTransfer = null }

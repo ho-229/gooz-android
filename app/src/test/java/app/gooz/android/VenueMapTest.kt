@@ -38,7 +38,7 @@ class VenueMapTest {
         assertEquals(1273, venue.tables.size)
         assertEquals(1237, venue.tables.count { 2 in it.days })
         assertEquals((1..36).toList(), venue.tables.filter { it.days == setOf(1) }.map { it.mapLabel.toInt() }.sorted())
-        assertTrue(venue.tables.filter { it.days == setOf(1) }.all { it.labelGroup == "N" })
+        assertTrue(venue.tables.filter { it.days == setOf(1) }.all { venue.addressTree.byId[it.addressParentId]?.label == "N" })
         assertNotNull(venue.byId["東X-66"])
         assertNull(venue.byId["東X-67"])
         assertNotNull(venue.byId["東Z-56"])

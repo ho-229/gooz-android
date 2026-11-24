@@ -471,4 +471,6 @@
     <string name="pos_camera_failed">The camera could not complete the scan. Try again.</string>
     <string name="ar_return_map">Back to map</string>
     <string name="ar_open">Open AR camera</string>
+    <string name="search_booth_example">Artist or booth, e.g. %1$s</string>
+    <string name="browse_addresses">Browse addresses</string>
 </resources>

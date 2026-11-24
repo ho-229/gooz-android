@@ -354,7 +354,7 @@ class TourIntegrationTest {
         compose.onNodeWithTag("tour-priority-$second-MUST").assertDoesNotExist()
         compose.onNodeWithTag("tour-inspect-$second").performClick()
         compose.onNodeWithTag("drawer-search").assertIsSelected()
-        compose.onNodeWithTag("selected-table").assertTextEquals(second)
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals(second)
         compose.onNodeWithTag("booth-priority-$second-MUST").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithTag("drawer-tour").performClick()
         compose.waitUntil(5_000) { plan().stops.first().priority == VisitPriority.MUST }
@@ -403,7 +403,7 @@ class TourIntegrationTest {
         val destination = compose.onNodeWithTag("navigation-destination").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text]
         compose.onNodeWithTag("tour-navigation-list").performScrollToNode(hasTestTag("tour-inspect-$second"))
         compose.onNodeWithTag("tour-inspect-$second").performClick()
-        compose.onNodeWithTag("selected-table").assertTextEquals(second)
+        compose.onNodeWithTag("selected-table").assertContentDescriptionEquals(second)
         compose.onNodeWithTag("booth-priority-$second-MUST").performScrollTo().assertIsSelected()
         compose.onNode(isDialog()).assertDoesNotExist()
         shot("tour-inspect-booth")

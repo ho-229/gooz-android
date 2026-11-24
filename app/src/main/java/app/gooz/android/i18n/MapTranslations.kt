@@ -15,7 +15,7 @@ class MapTranslations(json: String, language: String) {
             when (value) {
                 is JSONObject -> value.keys().asSequence().toList().forEach { key ->
                     val item = value.opt(key)
-                    if (key == "booths" || key == "rules") return@forEach // Printed addresses also serve as search keys.
+                    if (key == "booths" || key == "addressGroups" || key == "rules") return@forEach // Printed addresses also serve as search keys.
                     if (key in setOf("name", "note", "label", "level") && item is String && words.has(item))
                         value.put(key, words.getString(item))
                     else visit(item)

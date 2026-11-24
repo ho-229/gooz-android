@@ -23,7 +23,7 @@ class C108MapTest {
         assertEquals(setOf("east4", "east5", "east6"), venue.halls.filter { it.closed }.map { it.id }.toSet())
         assertEquals(5811, venue.byId.size)
         assertEquals(5697, venue.tables.count { 2 in it.days })
-        assertTrue(venue.tables.filter { it.days == setOf(1) }.all { it.labelGroup in setOf("イ", "N", "O", "P") })
+        assertTrue(venue.tables.filter { it.days == setOf(1) }.all { venue.addressTree.byId[it.addressParentId]?.label in setOf("イ", "N", "O", "P") })
         listOf("東ア-89", "東ア-92", "西め-62", "西あ-65", "西あ-16", "西あ-21", "東X-01").forEach { assertNull(it, venue.byId[it]) }
         mapOf("東ア-39" to "east1", "東ア-40" to "east2", "東ア-57" to "east3", "東ア-95" to "east3",
             "東W-48" to "east7", "西め-16" to "west1", "西あ-73" to "west2", "南a-32" to "south2", "南a-33" to "south1")
