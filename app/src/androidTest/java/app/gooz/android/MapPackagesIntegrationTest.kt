@@ -43,6 +43,16 @@ class MapPackagesIntegrationTest {
             }
         })
     }
+    private fun assertBoothsVisible() {
+        // Fitting an entire hall can leave the camera below the booth layer's minimum zoom.
+        native { it.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.zoomTo(18.5)) }
+        compose.waitUntil(12_000) {
+            var visible = false
+            native { visible = it.queryRenderedFeatures(RectF(0f, 0f, 3000f, 3000f), "table-fill").isNotEmpty() }
+            visible
+        }
+    }
+
     private fun shot(name: String) {
         val directory = File(instrumentation.targetContext.getExternalFilesDir("test-artifacts"), "").apply { mkdirs() }
         val bitmap = instrumentation.uiAutomation.takeScreenshot()
@@ -51,10 +61,11 @@ class MapPackagesIntegrationTest {
     }
     @Test fun importedIndependentVenueRendersAndSwitchesDays() {
         val store = MapPackageStore(instrumentation.targetContext)
-        val original = store.selected()
+        val original = store.selected() ?: store.maps().first { it.manifest.id == "c109" }
+        instrumentation.targetContext.getSharedPreferences("map-packages-v1", 0).edit().remove("selected").commit()
         val imported = instrumentation.context.assets.open("ink-fair.zip").use(store::install)
         try {
-            store.select(imported)
+            assertEquals(imported.key, store.selected()?.key)
             compose.activityRule.scenario.recreate()
             ready()
             native { map -> assertNotNull(map.style?.getLayer("table-fill")) }
@@ -66,16 +77,19 @@ class MapPackagesIntegrationTest {
             store.remove(imported)
         }
     }
-    @Test fun latestIsDefaultAndFastRoundTripsKeepNativeMapVisible() {
+    @Test fun unselectedMapsOpenOnboardingAndFastRoundTripsKeepNativeMapVisible() {
         val context = instrumentation.targetContext
         val store = MapPackageStore(context)
         val prefs = context.getSharedPreferences("map-packages-v1", 0)
         val previous = prefs.getString("selected", null)
         try {
             prefs.edit().remove("selected").commit()
-            assertEquals("c109", store.selected().manifest.id)
-            store.select(store.maps().first { it.manifest.id == "c108" })
-            assertEquals("c108", MapPackageStore(context).selected().manifest.id)
+            assertNull(store.selected())
+            compose.activityRule.scenario.recreate()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("map-use-c108").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("map-onboarding").assertExists()
+            compose.onNodeWithTag("map-use-c108").performScrollTo().performClick()
+            compose.waitUntil(10_000) { MapPackageStore(context).selected()?.manifest?.id == "c108" }
             store.select(store.maps().first { it.manifest.id == "c109" })
             compose.activityRule.scenario.recreate(); ready()
             repeat(3) {
@@ -89,10 +103,7 @@ class MapPackagesIntegrationTest {
                 pressBack(); pressBack(); ready()
                 compose.onNodeWithTag("map-options").assertTextContains("C109", substring = true).performClick()
                 compose.onNodeWithTag("map-focus-east1").performClick()
-                native { map ->
-                    assertNotNull(map.style?.getLayer("table-fill"))
-                    assertFalse("Native map must still render booths after switching", map.queryRenderedFeatures(RectF(0f, 0f, 3000f, 3000f), "table-fill").isEmpty())
-                }
+                assertBoothsVisible()
             }
             shot("map-fast-switch")
         } finally {
@@ -102,9 +113,10 @@ class MapPackagesIntegrationTest {
     @Test fun importedRevisionSwitchesDaysPersistsAndFallsBackWithoutDeletingPlans() {
         val context = instrumentation.targetContext
         val store = MapPackageStore(context)
-        val original = store.selected()
+        val original = store.selected() ?: store.maps().first { it.manifest.id == "c109" }
         val plans = context.getSharedPreferences("tour-plans-v1", 0).all.toMap()
-        val files = (MapPackage.REQUIRED_FILES + "manifest.json").associateWith { name ->
+        val manifest = context.assets.open("maps/packages/c109/manifest.json").bufferedReader().use { MapPackageManifest.parse(it.readText()) }
+        val files = (manifest.files.keys + "manifest.json").associateWith { name ->
             context.assets.open("maps/packages/c109/$name").use { it.readBytes() }
         }.toMutableMap()
         files["manifest.json"] = JSONObject(files.getValue("manifest.json").toString(Charsets.UTF_8))
@@ -118,13 +130,38 @@ class MapPackagesIntegrationTest {
             compose.activityRule.scenario.recreate(); ready()
             installed = store.install(archive.inputStream())
             assertFalse(installed.bundled)
-            assertEquals("c108", store.selected().manifest.id)
+            assertEquals("c108", store.selected()?.manifest?.id)
             compose.onNodeWithTag("app-settings").performClick()
             compose.onNodeWithTag("settings-maps").performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("map-use-c109").fetchSemanticsNodes().isNotEmpty() }
             shot("map-library")
-            compose.onNodeWithTag("map-use-c109").performScrollTo().performClick()
-            compose.waitUntil(10_000) { store.selected().manifest.id == "c109" }
+            val revision = compose.onNodeWithText("integration-check", substring = true)
+            revision.assertDoesNotExist()
+            val selectedRow = compose.onNodeWithTag("map-selected-c108")
+            val originalBounds = selectedRow.fetchSemanticsNode().boundsInRoot
+            compose.onNodeWithTag("map-notes-c108").performClick()
+            compose.onNode(isDialog()).assertExists()
+            revision.assertDoesNotExist()
+            pressBack()
+            compose.onNodeWithTag("map-notes-c109").performTouchInput { click() }
+            revision.assertExists()
+            assertEquals(originalBounds, selectedRow.fetchSemanticsNode().boundsInRoot)
+            shot("map-library-package-notes")
+            compose.onNodeWithText(context.getString(R.string.text_got_it)).performClick()
+            assertEquals(originalBounds, selectedRow.fetchSemanticsNode().boundsInRoot)
+            revision.assertDoesNotExist()
+            compose.onNodeWithTag("map-selected-c108").assertExists()
+            compose.onNodeWithTag("map-source-c108").assertHasClickAction()
+            compose.onNodeWithTag("map-remove-c108").assertDoesNotExist()
+            compose.onNodeWithTag("map-source-c109").assertHasClickAction()
+            compose.onNodeWithTag("map-remove-c109").performScrollTo().performTouchInput { click() }
+            compose.onNodeWithText(context.getString(R.string.booth_cancel)).performClick()
+            assertEquals("c108", store.selected()?.manifest?.id)
+            // The strip below the trailing icon buttons also selects the map.
+            compose.onNodeWithTag("map-use-c109").performScrollTo().performTouchInput {
+                click(androidx.compose.ui.geometry.Offset(width * .90f, height - 2f))
+            }
+            compose.waitUntil(10_000) { store.selected()?.manifest?.id == "c109" }
             pressBack(); pressBack(); ready()
             compose.onNodeWithTag("map-options").assertTextContains("C109", substring = true).performClick()
             compose.onNodeWithTag("map-day-3").performClick()
@@ -134,11 +171,11 @@ class MapPackagesIntegrationTest {
             compose.onNodeWithTag("map-options").performClick()
             compose.onNodeWithTag("map-focus-east1").performClick()
             compose.mainClock.advanceTimeBy(1500)
-            native { map -> assertFalse(map.queryRenderedFeatures(RectF(0f, 0f, 3000f, 3000f), "table-fill").isEmpty()) }
+            assertBoothsVisible()
             shot("c109-east")
             store.remove(installed)
-            assertTrue(store.selected().bundled)
-            assertEquals("c109", store.selected().manifest.id)
+            assertTrue(store.selected()?.bundled == true)
+            assertEquals("c109", store.selected()?.manifest?.id)
             // Existing entries remain byte-for-byte equal; newly visited editions may add empty defaults.
             val after = context.getSharedPreferences("tour-plans-v1", 0).all
             plans.forEach { (key,value) -> assertEquals(key, value, after[key]) }

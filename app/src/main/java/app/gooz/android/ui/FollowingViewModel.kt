@@ -89,7 +89,7 @@ class FollowingViewModel @JvmOverloads constructor(
         val store = MapPackageStore(getApplication())
         val maps = store.maps()
         val selected = store.selected(maps)
-        val editions = maps.sortedBy { it.key != selected.key }.map { map ->
+        val editions = maps.sortedBy { it.key != selected?.key }.map { map ->
             val event = JSONObject(store.read(map, "event.json"))
             EditionVocabulary.fromEvent(event)
         }
@@ -337,7 +337,7 @@ class FollowingViewModel @JvmOverloads constructor(
                 val store = LlmStore(getApplication())
                 val venue = withContext(Dispatchers.IO) {
                     config.endpoint()
-                    val maps = MapPackageStore(getApplication()); maps.selected().let { selected -> VenueMap.load { name -> maps.read(selected, name) } }
+                    val maps = MapPackageStore(getApplication()); requireNotNull(maps.selected()).let { selected -> VenueMap.load { name -> maps.read(selected, name) } }
                 }
                 val calendar = withContext(Dispatchers.IO) { LlmCalendar.forVenue(venue,
                     MapPackageStore(getApplication()).maps().associate { it.manifest.event to it.manifest.dates }) }

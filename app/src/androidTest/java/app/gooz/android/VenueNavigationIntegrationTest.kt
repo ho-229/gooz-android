@@ -55,7 +55,7 @@ class VenueNavigationIntegrationTest {
         val prefs = instrumentation.targetContext.getSharedPreferences("venue-navigation-test", 0)
         prefs.edit().clear().commit()
         return StateRestorationTester(compose).also { restore ->
-            restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs, LocalHeadingSource provides HeadingSource { headings }) { GoozTheme { VenueMapScreen(emptyList(), address, 1, {}, {}, devicePosition = device::Connect) } } }
+            restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs, LocalHeadingSource provides HeadingSource { headings }) { GoozTheme { VenueMapScreen(emptyList(), address, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect) } } }
             compose.waitUntil(20_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         }
     }
@@ -115,7 +115,7 @@ class VenueNavigationIntegrationTest {
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_COARSE_LOCATION)
         lateinit var position: PositionState
         compose.setContent {
-            VenueMapScreen(emptyList(), "東W-48", 1, {}, {}, devicePosition = { state, _ -> position = state })
+            VenueMapScreen(emptyList(), "東W-48", 1, {}, {}, packageKey = "c108", devicePosition = { state, _ -> position = state })
         }
         compose.waitUntil(25_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         val toggle = compose.onNodeWithTag("drawer-toggle")

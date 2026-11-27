@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
 private val guideSaver = Saver<GuideSession, String>(save = { it.encode() }, restore = { GuideSession.decode(it) })
 
 @Composable
-internal fun VenueMapScreen(profiles: List<AccountProfile>, initialAddress: String?, initialDay: Int?, onBack: () -> Unit, onOpenProfile: (AccountProfile) -> Unit, followingContent: (@Composable () -> Unit)? = null, onSettings: () -> Unit = {}, packageKey: String = "c108", preloaded: StartupMap? = null, active: Boolean = true, devicePosition: @Composable (PositionState, Boolean) -> Unit = { state, enabled -> DevicePosition(state, enabled) }) {
+internal fun VenueMapScreen(profiles: List<AccountProfile>, initialAddress: String?, initialDay: Int?, onBack: () -> Unit, onOpenProfile: (AccountProfile) -> Unit, followingContent: (@Composable () -> Unit)? = null, onSettings: () -> Unit = {}, packageKey: String, onMapSettings: () -> Unit = onSettings, preloaded: StartupMap? = null, active: Boolean = true, devicePosition: @Composable (PositionState, Boolean) -> Unit = { state, enabled -> DevicePosition(state, enabled) }) {
     // A package owns its loading state as well as its native view. A cancelled load
     // must never render the previous package under the next package's identity.
     key(packageKey) {
@@ -65,13 +65,13 @@ internal fun VenueMapScreen(profiles: List<AccountProfile>, initialAddress: Stri
     BackHandler(enabled = active, onBack = onBack)
     val venue = loaded?.getOrNull()
     if (venue == null) {
-        app.gooz.android.ui.LaunchSurface(loaded != null, { retry++ }, onSettings)
-    } else key(packageKey) { VenueMapContent(venue.map, venue.navigator, venue.draft, venue.indoor, venue.previews, profiles, initialAddress, initialDay, onBack, onOpenProfile, followingContent, onSettings, active, devicePosition) }
+        app.gooz.android.ui.LaunchSurface(loaded != null, { retry++ }, onMapSettings)
+    } else key(packageKey) { VenueMapContent(venue.map, venue.navigator, venue.draft, venue.indoor, venue.previews, venue.outdoorStyle, profiles, initialAddress, initialDay, onBack, onOpenProfile, followingContent, onSettings, active, devicePosition) }
     }
 }
 
 @Composable
-private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: RouteGeometry?, indoor: IndoorCatalog, previews: TourPreviewCache, profiles: List<AccountProfile>, initialAddress: String?, initialDay: Int?, onBack: () -> Unit, onOpenProfile: (AccountProfile) -> Unit, followingContent: (@Composable () -> Unit)? = null, onSettings: () -> Unit = {}, active: Boolean, devicePosition: @Composable (PositionState, Boolean) -> Unit) {
+private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: RouteGeometry?, indoor: IndoorCatalog, previews: TourPreviewCache, outdoorStyle: String?, profiles: List<AccountProfile>, initialAddress: String?, initialDay: Int?, onBack: () -> Unit, onOpenProfile: (AccountProfile) -> Unit, followingContent: (@Composable () -> Unit)? = null, onSettings: () -> Unit = {}, active: Boolean, devicePosition: @Composable (PositionState, Boolean) -> Unit) {
     val strings = rememberStrings()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -554,7 +554,7 @@ private fun VenueMapContent(venue: VenueMap, navigator: VenueNavigator, draft: R
                                     .semantics { stateDescription = if (ready) strings[R.string.text_map_ready] else strings[R.string.text_loading_map] }, overlay,
                                 { navigation = navigation.copy(follow = false) }, indoor, building, viewedLevel ?: if (live) navigation.progress.level else null,
                                 { selectedTransfer = it }, bottomCover, leftCover, if (navigating && !tourActive) emptyList() else tour.stops, followedClues = today, deviceFix = fix, measurement = position.measurement, deviceHeading = deviceHeading,
-                                selectedGroup = selectedGroup, onGroup = ::selectGroup,
+                                selectedGroup = selectedGroup, onGroup = ::selectGroup, outdoorStyle = outdoorStyle,
                                 onAr = if (live && !navigation.progress.arrived || position.needsCalibration || position.mode == PositionMode.LANDMARKS) ::openAr else null)
                         }
                         val guidanceModifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()

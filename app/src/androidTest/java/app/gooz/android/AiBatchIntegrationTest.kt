@@ -31,7 +31,7 @@ class AiBatchIntegrationTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as Application
         if (Build.VERSION.SDK_INT >= 37) instrumentation.uiAutomation.grantRuntimePermission(app.packageName, "android.permission.ACCESS_LOCAL_NETWORK")
-        val maps = MapPackageStore(app); val previousMap = maps.selected()
+        val maps = MapPackageStore(app); val previousMap = maps.selected() ?: maps.maps().first()
         maps.select(maps.maps().first { it.manifest.event == "C109" })
         val store = LlmStore(app); val oldConfig = store.config()
         val directory = File(app.cacheDir, "ai-result-test-${System.nanoTime()}").apply { mkdirs() }
@@ -62,7 +62,7 @@ class AiBatchIntegrationTest {
                 assertEquals(AiOutcome.ADDED, done.llmReport!!.rows.single().outcome)
                 assertEquals(1, done.llmReport.responses)
                 assertEquals(1000L, done.llmReport.inputTokens)
-                val venue = VenueMap.load { maps.read(maps.selected(), it) }
+                val venue = VenueMap.load { maps.read(requireNotNull(maps.selected()), it) }
                 assertEquals("西あ-31", MapMatching.clues(done.allProfiles, venue).single().tableId)
                 assertEquals(ClueContext.DECLARED, done.allProfiles.single().clues.single().context)
                 assertEquals(listOf(artist), repository.load())
@@ -79,7 +79,7 @@ class AiBatchIntegrationTest {
         val app = instrumentation.targetContext.applicationContext as Application
         if (Build.VERSION.SDK_INT >= 37) instrumentation.uiAutomation.grantRuntimePermission(app.packageName, "android.permission.ACCESS_LOCAL_NETWORK")
         val maps = MapPackageStore(app)
-        val previousMap = maps.selected()
+        val previousMap = maps.selected() ?: maps.maps().first()
         maps.select(maps.maps().first { it.manifest.event == "C109" })
         val marker = System.nanoTime().toString()
         val directory = File(app.cacheDir, "ai-batch-test-$marker").apply { mkdirs() }

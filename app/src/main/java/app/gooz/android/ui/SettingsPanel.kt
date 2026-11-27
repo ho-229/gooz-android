@@ -32,10 +32,10 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun SettingsPanel(enabled: Boolean, accountCount: Int, onBack: () -> Unit,
-    onImport: () -> Unit, onExport: () -> Unit, onReceive: () -> Unit, onForgetDevice: () -> Unit, onMapsChanged: () -> Unit = {}, ai: AiSettings? = null, onSend: (() -> Unit)? = null, onBackup: (() -> Unit)? = null, onRestore: (() -> Unit)? = null) {
+    onImport: () -> Unit, onExport: () -> Unit, onReceive: () -> Unit, onForgetDevice: () -> Unit, onMapsChanged: () -> Unit = {}, ai: AiSettings? = null, onSend: (() -> Unit)? = null, onBackup: (() -> Unit)? = null, onRestore: (() -> Unit)? = null, initialPage: String = "home") {
     val strings = rememberStrings()
     val context = LocalContext.current
-    var page by rememberSaveable { mutableStateOf("home") }
+    var page by rememberSaveable { mutableStateOf(initialPage) }
     fun parent(target: String) = when (target) { "ai-api", "ai-booth" -> "ai"; else -> "home" }
     val back = { if (page == "home") onBack() else page = parent(page) }
     val uri = LocalUriHandler.current
@@ -49,11 +49,20 @@ internal fun SettingsPanel(enabled: Boolean, accountCount: Int, onBack: () -> Un
             }
         }) { currentPage ->
         pages.SaveableStateProvider(currentPage) {
+        val maps = if (currentPage == "maps") rememberMapLibrary(onMapsChanged) else null
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.widthIn(max = 680.dp).fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(back) { AppIcon(AppIcon.ArrowLeft, strings[R.string.text_back]) }
                 Text(when (currentPage) { "ai" -> strings[R.string.llm_title]; "ai-api" -> strings[R.string.ai_api_title]; "ai-booth" -> strings[R.string.ai_booth_title]; "maps" -> strings[R.string.text_maps]; "data" -> strings[R.string.text_your_data]; "language" -> strings[R.string.text_language]; "about" -> strings[R.string.text_about_317]; else -> strings[R.string.text_settings] },
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (maps != null) {
+                    AppTextButton(maps.importFile, Modifier.testTag("map-package-import"), enabled = maps.maps != null && !maps.busy) {
+                        if (maps.busy) CircularProgressIndicator(Modifier.size(24.dp).padding(3.dp), strokeWidth = 2.dp)
+                        else AppIcon(AppIcon.Plus)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings[R.string.map_import_package])
+                    }
+                }
             }
             Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (currentPage) {
@@ -70,7 +79,7 @@ internal fun SettingsPanel(enabled: Boolean, accountCount: Int, onBack: () -> Un
                     "ai" -> ai?.let { AiToolsPanel(it, { page = "ai-api" }, { page = "ai-booth" }) }
                     "ai-api" -> ai?.let { AiApiSettingsPanel(it.config, it.progress != null) { config -> it.onSave(config) { page = "ai" } } }
                     "ai-booth" -> ai?.let { AiBoothToolPanel(it) }
-                    "maps" -> MapManagementPanel(onMapsChanged)
+                    "maps" -> maps?.let { MapManagementPanel(it) }
                     "data" -> {
                         Text(strings[R.string.text_followed_accounts, accountCount], style = MaterialTheme.typography.titleMedium)
                         SettingsGroup {

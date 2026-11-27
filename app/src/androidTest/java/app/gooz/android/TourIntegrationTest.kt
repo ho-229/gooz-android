@@ -137,7 +137,7 @@ class TourIntegrationTest {
         prefs.edit().clear().putString("C108-1", plan.encode()).commit()
         device.at(here.point, here.level)
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         if (compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
@@ -159,7 +159,7 @@ class TourIntegrationTest {
         val itinerary = TourPlan().add("東W-48").add("東W-47")
         prefs.edit().clear().putString("C108-1", itinerary.encode()).commit()
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         if (compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
@@ -185,7 +185,7 @@ class TourIntegrationTest {
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
         }
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         if (compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) compose.onNodeWithTag("drawer-toggle").performClick()
@@ -228,7 +228,7 @@ class TourIntegrationTest {
         }
         val restore = StateRestorationTester(compose)
         restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.waitUntil(20_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
@@ -281,7 +281,7 @@ class TourIntegrationTest {
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
         }
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect) }
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-start") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         native { map ->
@@ -308,7 +308,7 @@ class TourIntegrationTest {
         val now = Instant.parse("2026-08-01T00:00:00Z")
         val profile = testProfile(Account(Platform.X, "day-one-only", null, "画师", "C108 東N01a", now, now, setOf("test")))
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(listOf(profile), null, 1, {}, {}, devicePosition = device::Connect) }
+            GoozTheme { VenueMapScreen(listOf(profile), null, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect) }
         } }
         compose.waitUntil(20_000) { compose.onAllNodesWithTag("drawer-tour").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-tour").performClick()
@@ -333,7 +333,7 @@ class TourIntegrationTest {
         }
         val restore = StateRestorationTester(compose)
         restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(profiles, null, 1, {}, {}, devicePosition = device::Connect) }
+            GoozTheme { VenueMapScreen(profiles, null, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect) }
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasTestTag("tour-generate") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-tour").performClick()

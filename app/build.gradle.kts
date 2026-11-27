@@ -4,9 +4,14 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+abstract class GenerateMaps : Exec() {
+    @get:OutputDirectory abstract val testAssets: DirectoryProperty
+}
+
 val mapsRepo = rootProject.file(providers.gradleProperty("goozMapsDir").getOrElse("../gooz-maps"))
 val mapOutput = layout.buildDirectory.dir("generated/goozMaps")
-val generateMaps by tasks.registering(Exec::class) {
+val generateMaps = tasks.register<GenerateMaps>("generateMaps") {
+    testAssets.set(mapOutput.map { it.dir("androidTestAssets") })
     val packer = mapsRepo.resolve("tools/package_maps.py")
     val python = providers.gradleProperty("goozPython").getOrElse(
         if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
@@ -28,7 +33,6 @@ val generateMaps by tasks.registering(Exec::class) {
     }
 }
 
-tasks.named("preBuild") { dependsOn(generateMaps) }
 tasks.withType<Test>().configureEach {
     dependsOn(generateMaps)
     inputs.dir(mapOutput).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -39,20 +43,13 @@ android {
     namespace = "app.gooz.android"
     compileSdk { version = release(37) }
 
-    sourceSets {
-        getByName("main").assets.directories.addAll(listOf(
-            mapsRepo.resolve("assets").absolutePath, mapOutput.get().dir("assets").asFile.absolutePath
-        ))
-        getByName("androidTest").assets.directories.add(mapOutput.get().dir("androidTestAssets").asFile.absolutePath)
-    }
-
     defaultConfig {
         applicationId = "app.gooz.android"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "app.gooz.android.MapTestRunner"
         testInstrumentationRunnerArguments["additionalTestOutputDir"] = "/sdcard/Android/media/app.gooz.android/additional_test_output"
     }
 
@@ -73,6 +70,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    variant.deviceTests.values.forEach { test ->
+        test.sources.assets?.addGeneratedSourceDirectory(generateMaps, GenerateMaps::testAssets)
     }
 }
 

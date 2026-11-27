@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.gooz.android.map.MapPackageStore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,13 +20,15 @@ class AppLaunchTest {
         compose.onNodeWithTag("drawer-search").performClick()
         compose.onNodeWithTag("map-options").performClick()
         compose.onNodeWithTag("map-day-2").performClick()
+        val map = requireNotNull(MapPackageStore(compose.activity).selected())
+        val expected = compose.activity.getString(R.string.text_day_93, map.manifest.title, 2)
         compose.activityRule.scenario.recreate()
         compose.waitUntil(15_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("map-options").assertTextContains("C108 · 第 2 天")
+        compose.onNodeWithTag("map-options").assertTextContains(expected)
         compose.runOnUiThread { compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
         compose.waitUntil(15_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("map-options").assertTextContains("C108 · 第 2 天")
+        compose.onNodeWithTag("map-options").assertTextContains(expected)
         compose.onNodeWithTag("drawer-following").performClick()
         compose.onNodeWithText("gooz").assertDoesNotExist()
         compose.onNodeWithTag("following-import").assertIsDisplayed()

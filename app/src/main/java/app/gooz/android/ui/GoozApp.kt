@@ -43,7 +43,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 
 @Composable
-internal fun GoozApp(viewModel: FollowingViewModel, startup: Result<app.gooz.android.map.StartupMap>? = null) {
+internal fun GoozApp(viewModel: FollowingViewModel, startup: Result<app.gooz.android.map.StartupMap?>? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val strings = rememberStrings()
@@ -53,22 +53,21 @@ internal fun GoozApp(viewModel: FollowingViewModel, startup: Result<app.gooz.and
         if (state.ready) viewModel.dismissMessage()
     }
     val mapStore = remember(context) { app.gooz.android.map.MapPackageStore(context) }
-    var mapKey by rememberSaveable { mutableStateOf(startup?.getOrNull()?.key) }
+    var selection by remember { mutableStateOf(startup?.map { it?.key }) }
+    val mapKey = selection?.getOrNull()
     var mapRefresh by remember { mutableIntStateOf(0) }
-    var mapSelectionFailed by remember { mutableStateOf(startup?.isFailure == true) }
     LaunchedEffect(mapRefresh) {
         if (mapRefresh == 0 && startup != null) return@LaunchedEffect
-        mapSelectionFailed = false
-        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { mapStore.selected().key } }
-        mapKey = result.getOrNull()
-        mapSelectionFailed = result.isFailure
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { mapStore.selected()?.key } }
+        selection = result
         if (mapRefresh > 0 && result.isSuccess) {
             viewModel.state.first { it.busy == null }
             viewModel.reload(clearError = false)?.join()
         }
     }
     var sendOpen by rememberSaveable { mutableStateOf(false) }
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsStart by rememberSaveable { mutableStateOf<String?>(null) }
+    val settingsOpen = settingsStart != null
     val lanPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) viewModel.startLan() else viewModel.reportLanPermissionDenied()
     }
@@ -108,20 +107,22 @@ internal fun GoozApp(viewModel: FollowingViewModel, startup: Result<app.gooz.and
     Box(Modifier.fillMaxSize()) {
         key(state.dataEpoch) {
             if (state.dataEpoch > 0 && !state.ready) {
-                LaunchSurface(state.error != null, { viewModel.reload() }, { settingsOpen = true })
+                LaunchSurface(state.error != null, { viewModel.reload() }, { settingsStart = "home" })
+            } else if (mapKey == null && selection?.isSuccess == true) {
+                MapOnboarding(rememberMapLibrary { mapRefresh++ })
             } else if (mapKey == null) {
-                LaunchSurface(mapSelectionFailed, { mapRefresh++ }, { settingsOpen = true })
+                LaunchSurface(selection?.isFailure == true, { mapRefresh++ }, { settingsStart = "maps" })
             } else {
                 VenueMapScreen(state.allProfiles, null, null, { (context as? Activity)?.finish() }, openProfile, following,
-                    onSettings = { settingsOpen = true }, packageKey = requireNotNull(mapKey), preloaded = startup?.getOrNull(), active = !settingsOpen)
+                    onSettings = { settingsStart = "home" }, packageKey = mapKey, onMapSettings = { settingsStart = "maps" }, preloaded = startup?.getOrNull(), active = !settingsOpen)
             }
         }
         AnimatedVisibility(settingsOpen, enter = slideInHorizontally(tween(280)) { it }, exit = slideOutHorizontally(tween(240)) { it }) {
         var aiConfig by remember { mutableStateOf(LlmStore(context).config()) }
         SettingsPanel(state.ready && state.busy == null, state.total,
-            { settingsOpen = false },
+            { settingsStart = null },
             { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-            { exporter.launch("gooz-following-${LocalDate.now()}.json") }, receive, viewModel::forgetLanPair, onMapsChanged = { mapRefresh++ }, ai = AiSettings(aiConfig, state.llmProgress, { config, saved -> viewModel.saveLlm(config) { aiConfig = config; saved() } }, viewModel::runLlm, viewModel::stopLlm, state.llmReport), onSend = { sendOpen = true },
+            { exporter.launch("gooz-following-${LocalDate.now()}.json") }, receive, viewModel::forgetLanPair, onMapsChanged = { mapRefresh++ }, initialPage = settingsStart ?: "home", ai = AiSettings(aiConfig, state.llmProgress, { config, saved -> viewModel.saveLlm(config) { aiConfig = config; saved() } }, viewModel::runLlm, viewModel::stopLlm, state.llmReport), onSend = { sendOpen = true },
             onBackup = { backupExporter.launch("gooz-backup-"+LocalDate.now()+".json") },
             onRestore = { restorePicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
         }

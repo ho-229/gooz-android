@@ -10,3 +10,5 @@ captures/
 tmp/
 .DS_Store
 __pycache__/
+/app/src/debug/assets/maps/
+/app/src/main/assets/maps/

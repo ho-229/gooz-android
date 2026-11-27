@@ -83,7 +83,7 @@ class MapChromeIntegrationTest {
     @Test fun reportedAccuracyChangesMapRadiusWithoutMovingRouteProgress() {
         val center = fixtureVenue("c108").byId.getValue("東W-48").center
         val sample = androidx.compose.runtime.mutableStateOf<NavigationFix?>(NavigationFix(center, "1F", 0.0, 1, 70.0))
-        compose.setContent { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = { position, _ ->
+        compose.setContent { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = { position, _ ->
             androidx.compose.runtime.LaunchedEffect(sample.value) { position.measurement = sample.value }
         }) }
         compose.waitUntil(25_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
@@ -112,7 +112,7 @@ class MapChromeIntegrationTest {
             .priority("東W-48", VisitPriority.MUST).priority("東W-47", VisitPriority.OPTIONAL)
         prefs.edit().clear().putString("C108-1", initial.encode()).commit()
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) { GoozTheme {
-            VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect, followingContent = { Text("关注列表", Modifier.testTag("test-following")) })
+            VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect, followingContent = { Text("关注列表", Modifier.testTag("test-following")) })
         } } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-tour").assertIsSelected()

@@ -26,7 +26,7 @@ class SignPhotoFlowTest {
         val inside = NavigationFix(start.center, start.level, 0.0, android.os.SystemClock.elapsedRealtime())
         lateinit var position: PositionState
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = { state, _ ->
+            VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = { state, _ ->
                 position = state
                 androidx.compose.runtime.LaunchedEffect(state) {
                     state.select(PositionMode.DEVICE)

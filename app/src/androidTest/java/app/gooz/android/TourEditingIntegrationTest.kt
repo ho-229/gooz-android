@@ -58,7 +58,7 @@ class TourEditingIntegrationTest {
         var location by mutableStateOf<TourLocation?>(null)
         val restore = StateRestorationTester(compose)
         restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = { state, _ ->
+            GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = { state, _ ->
                 androidx.compose.runtime.LaunchedEffect(location) { state.fix = location?.let { NavigationFix(it.point, it.level, 0.0, android.os.SystemClock.elapsedRealtime()) } }
             }) }
         } }

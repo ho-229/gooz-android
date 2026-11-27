@@ -17,6 +17,7 @@ internal enum class AppIcon(val resource: Int) {
     Clock(R.drawable.ic_clock),
     Check(R.drawable.ic_check),
     X(R.drawable.ic_x),
+    Trash(R.drawable.ic_trash),
     Search(R.drawable.ic_search),
     Settings(R.drawable.ic_settings),
     Languages(R.drawable.ic_languages),

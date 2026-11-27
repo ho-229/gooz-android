@@ -26,7 +26,10 @@ internal data class MapPackageManifest(
         require(dates.size in 1..7 && dates.distinct() == dates && dates.sorted() == dates)
         dates.forEach { LocalDate.parse(it) }
         require(sourceUrl.length <= 2048 && URI(sourceUrl).let { it.scheme == "https" && it.host != null && it.userInfo == null })
-        require(files.keys == MapPackage.REQUIRED_FILES && files.values.all { hash.matches(it) })
+        require(files.keys.containsAll(MapPackage.REQUIRED_FILES) && files.values.all { hash.matches(it) })
+        val outdoor = files.keys - MapPackage.REQUIRED_FILES
+        if (outdoor.isNotEmpty()) require(basemap == "tokyo-bigsight-v1" &&
+            outdoor.containsAll(MapPackage.REQUIRED_OUTDOOR) && outdoor.all(MapPackage::isOutdoorFile))
         require(redistribution in setOf("permission-needed", "licensed"))
     }
 
@@ -36,28 +39,33 @@ internal data class MapPackageManifest(
     }
 }
 
-/** Data only. No scripts, styles, remote tile URLs, arbitrary paths or archive expansion. */
+/** Accept only bounded event files and known offline basemap resources. */
 internal data class MapPackage(val manifest: MapPackageManifest, val content: Map<String, ByteArray>) {
     val digest get() = sha256(content.getValue("manifest.json"))
     fun text(name: String) = content.getValue(name).toString(Charsets.UTF_8)
     companion object {
         val REQUIRED_FILES = setOf("venue.json", "event.json", "navigation.json", "routing-draft.json", "indoor.json", "translations.json")
+        val REQUIRED_OUTDOOR = setOf("style.json", "bigsight.pmtiles", "sprite.png", "sprite.json",
+            "sprite@2x.png", "sprite@2x.json", "NOTICE.txt", "NOTO-OFL.txt", "POSITRON-LICENSE.md",
+            "OPENFREEMAP-LICENSE.md").map { "outdoor/$it" }.toSet()
+        private val glyphFile = Regex("""outdoor/fonts/Noto Sans Regular/[0-9]{1,5}-[0-9]{1,5}\.pbf""")
+        fun isOutdoorFile(name: String) = name in REQUIRED_OUTDOOR || name == "outdoor/manifest.json" || glyphFile.matches(name)
         private const val MAX_FILE = 8 * 1024 * 1024
-        private const val MAX_TOTAL = 20 * 1024 * 1024
+        private const val MAX_TOTAL = 48 * 1024 * 1024
         fun read(input: InputStream): MapPackage {
             val content = linkedMapOf<String, ByteArray>()
             var total = 0
             ZipInputStream(input).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    require(entry.name in REQUIRED_FILES + "manifest.json" && !entry.isDirectory && entry.name !in content)
-                    val limit = if (entry.name == "manifest.json") 16 * 1024 else MAX_FILE
+                    require(content.size < 512 && (entry.name in REQUIRED_FILES || entry.name == "manifest.json" || isOutdoorFile(entry.name)) && !entry.isDirectory && entry.name !in content)
+                    val limit = if (entry.name == "manifest.json") 64 * 1024 else MAX_FILE
                     val buffer = ByteArray(8192)
                     val output = ByteArrayOutputStream()
                     while (true) {
                         val count = zip.read(buffer)
                         if (count < 0) break
-                        require(output.size() + count <= limit)
+                        require(output.size() + count <= limit && total + output.size() + count <= MAX_TOTAL)
                         output.write(buffer, 0, count)
                     }
                     val data = output.toByteArray()
@@ -69,8 +77,10 @@ internal data class MapPackage(val manifest: MapPackageManifest, val content: Ma
             return validate(content)
         }
         fun validate(content: Map<String, ByteArray>): MapPackage {
-            require(content.keys == REQUIRED_FILES + "manifest.json")
+            require(content.keys.containsAll(REQUIRED_FILES + "manifest.json"))
             val manifest = MapPackageManifest.parse(content.getValue("manifest.json").toString(Charsets.UTF_8))
+            require(content.keys == manifest.files.keys + "manifest.json")
+            content["outdoor/style.json"]?.let { JSONObject(it.toString(Charsets.UTF_8)).getJSONArray("layers") }
             manifest.files.forEach { (name, hash) -> require(sha256(content.getValue(name)) == hash) }
             val pack = MapPackage(manifest, content)
             val venue = VenueMap.load(pack::text)

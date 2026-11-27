@@ -61,7 +61,7 @@ class TourSetupIntegrationTest {
         prefs.edit().putString("C108-1", tour.encode()).commit()
         device.at(PlanPoint(139.70, 35.69), "1F")
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            VenueMapScreen(emptyList(), null, 1, {}, {}, devicePosition = device::Connect)
+            VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108", devicePosition = device::Connect)
         } }
         compose.waitUntil(25_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)

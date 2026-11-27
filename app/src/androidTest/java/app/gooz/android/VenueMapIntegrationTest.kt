@@ -78,7 +78,7 @@ class VenueMapIntegrationTest {
         val profiles = Platform.entries.map { platform -> testProfile(Account(platform, "1", null,
             "测试画师 ${platform.label}", "C108 1日目 東A01a", now, now, setOf("test"))) }
         val restoration = StateRestorationTester(compose)
-        restoration.setContent { GoozTheme { VenueMapScreen(profiles, null, null, {}, {}) } }
+        restoration.setContent { GoozTheme { VenueMapScreen(profiles, null, null, {}, {}, packageKey = "c108") } }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("venue-map").fetchSemanticsNodes().isNotEmpty() }
         compose.waitUntil(15_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-search").performClick()
@@ -204,7 +204,7 @@ class VenueMapIntegrationTest {
             compose.runOnUiThread { compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
         }
-        compose.setContent { GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}) } }
+        compose.setContent { GoozTheme { VenueMapScreen(emptyList(), null, 1, {}, {}, packageKey = "c108") } }
         compose.waitUntil(20_000) { compose.onAllNodes(hasReadyMap()).fetchSemanticsNodes().isNotEmpty() }
         val venue = fixtureVenue("c108")
         val map = nativeMap()

@@ -46,7 +46,7 @@ internal fun NativeVenueMap(
     bottomCover: Dp = 0.dp, leftCover: Dp = 0.dp, tourStops: List<TourStop> = emptyList(), followedClues: List<MapClue> = emptyList(),
     onAr: (() -> Unit)? = null,
     deviceFix: NavigationFix? = null, measurement: NavigationFix? = null, deviceHeading: DeviceHeading = DeviceHeading(),
-    selectedGroup: AddressGroup? = null, onGroup: (AddressGroup) -> Unit = {},
+    selectedGroup: AddressGroup? = null, onGroup: (AddressGroup) -> Unit = {}, outdoorStyle: String? = null,
 ) {
     val strings = rememberStrings()
     val context = LocalContext.current
@@ -145,8 +145,7 @@ internal fun NativeVenueMap(
                     }
                 }
                 val styleBuilder = Style.Builder()
-                if (venue.basemap == "venue-only") styleBuilder.fromJson("""{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#f7f7f4"}}]}""")
-                else styleBuilder.fromUri("asset://maps/outdoor/style.json")
+                styleBuilder.fromJson(outdoorStyle ?: """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#f7f7f4"}}]}""")
                 native.setStyle(styleBuilder) { style ->
                     if (!disposed) {
                         renderer = VenueStyle(venue, indoor, strings).also { it.attach(style) }

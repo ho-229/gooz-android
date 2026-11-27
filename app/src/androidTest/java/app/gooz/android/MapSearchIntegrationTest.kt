@@ -133,7 +133,7 @@ class MapSearchIntegrationTest {
         prefs.edit().clear().commit()
         val artist = profile(1, "画师 · (土)東ア32ab", "illustration")
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(listOf(artist), null, 1, {}, {}) }
+            GoozTheme { VenueMapScreen(listOf(artist), null, 1, {}, {}, packageKey = "c108") }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-search").performClick()
@@ -162,7 +162,7 @@ class MapSearchIntegrationTest {
         prefs.edit().clear().commit()
         val artists = (1..120).map { profile(it, "Artist $it", "C108 1日目 東W48a") }
         compose.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(artists, null, 1, {}, {}) }
+            GoozTheme { VenueMapScreen(artists, null, 1, {}, {}, packageKey = "c108") }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-search").performClick()
@@ -211,7 +211,7 @@ class MapSearchIntegrationTest {
         val artist = profile(1, "画师 · C108(土)東ア32ab", "illustration")
         val restore = StateRestorationTester(compose)
         restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(listOf(artist), null, 1, {}, {}) }
+            GoozTheme { VenueMapScreen(listOf(artist), null, 1, {}, {}, packageKey = "c108") }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-search").performClick()
@@ -259,7 +259,7 @@ class MapSearchIntegrationTest {
         var opened: String? = null
         val restore = StateRestorationTester(compose)
         restore.setContent { CompositionLocalProvider(LocalPlannerPreferences provides prefs) {
-            GoozTheme { VenueMapScreen(profiles, null, 1, {}, { opened = it.account.profileUrl }) }
+            GoozTheme { VenueMapScreen(profiles, null, 1, {}, { opened = it.account.profileUrl }, packageKey = "c108") }
         } }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("drawer-search").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("drawer-search").performClick()
