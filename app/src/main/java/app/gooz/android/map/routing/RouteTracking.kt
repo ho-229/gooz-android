@@ -99,7 +99,12 @@ class TrackedRoute(val route: GuideRoute) {
         }
         val metres = max(previous.metres, nearest.second).coerceAtMost(length)
         val destination = segments.lastOrNull()?.b ?: route.destination.point
-        val atEnd = length - metres <= 2.5 && fix.level == route.destination.level && fix.point.distanceTo(destination) <= 4.0
+        // After a substantial approach, allow lateral drift at a booth. Short hops between
+        // neighbouring booths keep the tighter radius so the same fixes cannot clear both.
+        val arrivalRadius = if (route.steps.last().kind == GuideKind.BOOTH && previous.metres >= 12.0)
+            fix.accuracyMetres.coerceIn(4.0, 8.0) else 4.0
+        val atEnd = length - nearest.second <= 2.5 && fix.level == route.destination.level &&
+            fix.point.distanceTo(destination) <= arrivalRadius
         val samples = if (atEnd) previous.arrivalSamples + 1 else 0
         return RouteProgress(metres, nearest.first.step, nearest.third, fix.level, fix.bearing, fix.timeMillis, 0, samples, samples >= 3)
     }

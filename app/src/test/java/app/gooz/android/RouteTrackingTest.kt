@@ -186,6 +186,30 @@ class RouteTrackingTest {
         }
     }
 
+    @Test fun boothArrivalWithSidewaysDriftWorksWhenStoppingOrWalkingPast() {
+        val start = GuideNode("start", null, UiText("start"), "1F", PlanPoint(139.79, 35.63))
+        fun routeTo(northMetres: Double): TrackedRoute {
+            val booth = start.copy(id = "booth", point = start.point.copy(y = start.point.y + northMetres / 111320))
+            return TrackedRoute(GuideRoute(start, booth, listOf(GuideStep(start, booth, GuideKind.BOOTH, UiText(""))), 1))
+        }
+        fun replay(path: TrackedRoute, distances: List<Int>, offset: Int, accuracy: Double = 9.0): RouteProgress {
+            var progress = path.initial()
+            distances.forEachIndexed { i, north ->
+                val point = PlanPoint(start.point.x + offset / longitudeScale(start.point.y), start.point.y + north / 111320.0)
+                progress = path.update(progress, NavigationFix(point, "1F", 0.0, (i + 1) * 1000L, accuracy))
+            }
+            return progress
+        }
+        val path = routeTo(30.0)
+        val approach = listOf(0, 6, 12, 18, 24)
+        assertFalse(replay(path, approach + listOf(26, 26, 26), 6).arrived)
+        assertFalse(replay(path, approach + listOf(30, 30, 30), 12).arrived)
+        assertFalse(replay(path, approach + listOf(30, 30, 30), 6, accuracy = 2.0).arrived)
+        assertFalse(replay(routeTo(3.0), listOf(3, 3, 3), 6).arrived)
+        assertTrue("Stationary with a 6 m lateral bias", replay(path, approach + listOf(30, 30, 30), 6).arrived)
+        assertTrue("Walking past with a 6 m lateral bias", replay(path, approach + listOf(28, 30, 32), 6).arrived)
+    }
+
     @Test fun startingBesideDestinationStillRequiresThreeValidFixes() {
         val path = route("east7@1F", "東Q-01")
         assertEquals(0.0, path.length, .01)
