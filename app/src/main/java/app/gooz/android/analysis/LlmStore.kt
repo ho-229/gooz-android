@@ -14,6 +14,9 @@ import javax.crypto.SecretKey
 import org.json.JSONObject
 
 internal class LlmStore(private val context: Context) {
+    private companion object {
+        val resultsLock = Any()
+    }
     private val prefs = context.getSharedPreferences("llm-assist", 0)
     private val directory = File(context.filesDir, "llm-results")
     private val reportFile = AtomicFile(File(context.filesDir, "ai-last-run.json"))
@@ -54,13 +57,24 @@ internal class LlmStore(private val context: Context) {
             .putString("key", if (config.apiKey.isBlank()) null else crypt(config.apiKey, true)).commit())
     }
     private fun file(profile: AccountProfile, config: LlmConfig) = File(directory, LlmAssist.fingerprint(profile.account, config) + ".json")
+    private fun editions(file: File): JSONObject = synchronized(resultsLock) {
+        val text = try { AtomicFile(file).openRead().bufferedReader().use { it.readText() } }
+        catch (_: java.io.FileNotFoundException) { return@synchronized JSONObject() }
+        val entry = JSONObject(text)
+        entry.optJSONObject("editions") ?: JSONObject().put(entry.getString("event"), entry)
+    }
     fun cached(profile: AccountProfile, config: LlmConfig, venue: VenueMap): JSONObject? = runCatching {
-        val json = JSONObject(file(profile, config).readText())
-        json.takeIf { it.getString("event") == venue.event && it.optString("eventDigest") == venue.eventDigest }?.getJSONObject("result")?.takeIf { it.optBoolean("complete", true) }
+        val json = editions(file(profile, config)).optJSONObject(venue.event)
+        json?.takeIf { it.optString("eventDigest") == venue.eventDigest }?.getJSONObject("result")?.takeIf { it.optBoolean("complete", true) }
     }.getOrNull()
-    fun put(profile: AccountProfile, config: LlmConfig, venue: VenueMap, result: JSONObject) {
-        directory.mkdirs(); val file = AtomicFile(file(profile, config)); val stream = file.startWrite()
-        try { stream.write(JSONObject().put("event", venue.event).put("eventDigest", venue.eventDigest).put("result", result).toString().toByteArray()); file.finishWrite(stream) }
+    fun put(profile: AccountProfile, config: LlmConfig, venue: VenueMap, result: JSONObject) = synchronized(resultsLock) {
+        directory.mkdirs()
+        val path = file(profile, config)
+        val entries = try { editions(path) } catch (_: org.json.JSONException) { JSONObject() }
+        entries.put(venue.event, JSONObject().put("eventDigest", venue.eventDigest).put("result", result))
+        val file = AtomicFile(path)
+        val stream = file.startWrite()
+        try { stream.write(JSONObject().put("editions", entries).toString().toByteArray()); file.finishWrite(stream) }
         catch (error: Throwable) { file.failWrite(stream); throw error }
     }
     fun enrich(profiles: List<AccountProfile>): List<AccountProfile> {
@@ -75,14 +89,19 @@ internal class LlmStore(private val context: Context) {
         return profiles.map { profile ->
             val result = file(profile, config)
             if (result.name !in cachedFiles) return@map profile
-            val json = runCatching { JSONObject(result.readText()) }.getOrNull() ?: return@map profile
-            val pack = packages[json.optString("event")] ?: return@map profile
-            if (json.optString("eventDigest") != pack.manifest.files["event.json"]) return@map profile
-            val (venue, calendar) = venues.getOrPut(pack.key) {
-                val venue = VenueMap.load { name -> maps.read(pack, name) }
-                venue to LlmCalendar.forVenue(venue, dates)
+            val entries = runCatching { editions(result) }.getOrNull() ?: return@map profile
+            var enriched = profile
+            for (event in entries.keys()) {
+                val pack = packages[event] ?: continue
+                val json = entries.optJSONObject(event) ?: continue
+                if (json.optString("eventDigest") != pack.manifest.files["event.json"]) continue
+                val (venue, calendar) = venues.getOrPut(pack.key) {
+                    val venue = VenueMap.load { name -> maps.read(pack, name) }
+                    venue to LlmCalendar.forVenue(venue, dates)
+                }
+                enriched = runCatching { LlmAssist.merge(enriched, venue, json.getJSONObject("result"), calendar) }.getOrDefault(enriched)
             }
-            runCatching { LlmAssist.merge(profile, venue, json.getJSONObject("result"), calendar) }.getOrDefault(profile)
+            enriched
         }
     }
 }

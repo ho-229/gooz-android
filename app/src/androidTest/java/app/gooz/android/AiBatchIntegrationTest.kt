@@ -66,6 +66,13 @@ class AiBatchIntegrationTest {
                 assertEquals("西あ-31", MapMatching.clues(done.allProfiles, venue).single().tableId)
                 assertEquals(ClueContext.DECLARED, done.allProfiles.single().clues.single().context)
                 assertEquals(listOf(artist), repository.load())
+                val profile = AccountProfile(artist, emptyList(), "")
+                val previousEdition = maps.maps().first { it.manifest.event == "C108" }
+                val c108 = VenueMap.load { maps.read(previousEdition, it) }
+                store.put(profile, config, c108, JSONObject().put("locations", JSONArray()))
+                assertNotNull(store.cached(profile, config, c108))
+                assertNotNull("Processing C108 must retain the C109 result", store.cached(profile, config, venue))
+                assertEquals("西あ-31", MapMatching.clues(store.enrich(listOf(profile)), venue).single().tableId)
             } finally {
                 withContext(Dispatchers.Main) { model.viewModelScope.cancel() }
                 File(app.filesDir, "llm-results/${LlmAssist.fingerprint(artist, config)}.json").delete()
