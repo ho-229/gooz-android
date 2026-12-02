@@ -66,8 +66,9 @@ class MapPackagesIntegrationTest {
         val imported = instrumentation.context.assets.open("ink-fair.zip").use(store::install)
         try {
             assertEquals(imported.key, store.selected()?.key)
-            compose.activityRule.scenario.recreate()
             ready()
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("map-options") and
+                hasText(imported.manifest.title, substring = true)).fetchSemanticsNodes().isNotEmpty() }
             native { map -> assertNotNull(map.style?.getLayer("table-fill")) }
             compose.onNodeWithTag("map-options").performClick()
             compose.onNodeWithTag("map-day-2").performClick()

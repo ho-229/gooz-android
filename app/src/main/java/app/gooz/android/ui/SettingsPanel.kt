@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun SettingsPanel(enabled: Boolean, accountCount: Int, onBack: () -> Unit,
-    onImport: () -> Unit, onExport: () -> Unit, onReceive: () -> Unit, onForgetDevice: () -> Unit, onMapsChanged: () -> Unit = {}, ai: AiSettings? = null, onSend: (() -> Unit)? = null, onBackup: (() -> Unit)? = null, onRestore: (() -> Unit)? = null, initialPage: String = "home") {
+    onImport: () -> Unit, onExport: () -> Unit, onReceive: () -> Unit, onForgetDevice: () -> Unit, ai: AiSettings? = null, onSend: (() -> Unit)? = null, onBackup: (() -> Unit)? = null, onRestore: (() -> Unit)? = null, initialPage: String = "home") {
     val strings = rememberStrings()
     val context = LocalContext.current
     var page by rememberSaveable { mutableStateOf(initialPage) }
@@ -49,7 +49,7 @@ internal fun SettingsPanel(enabled: Boolean, accountCount: Int, onBack: () -> Un
             }
         }) { currentPage ->
         pages.SaveableStateProvider(currentPage) {
-        val maps = if (currentPage == "maps") rememberMapLibrary(onMapsChanged) else null
+        val maps = if (currentPage == "maps") rememberMapLibrary() else null
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.widthIn(max = 680.dp).fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(back) { AppIcon(AppIcon.ArrowLeft, strings[R.string.text_back]) }

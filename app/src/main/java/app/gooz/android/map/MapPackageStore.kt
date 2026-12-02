@@ -1,6 +1,7 @@
 package app.gooz.android.map
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import org.json.JSONObject
 import app.gooz.android.data.dataJson
@@ -16,6 +17,13 @@ internal data class InstalledMap(val manifest: MapPackageManifest, val token: St
 internal class MapPackageStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("map-packages-v1", 0)
     private val root = File(context.filesDir, "map-packages")
+    fun observeChanges(onChange: () -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == "selected" || key == "installed") onChange()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     private fun index(): Map<String, String> = runCatching {
         dataJson.decodeFromString<Map<String, String>>(prefs.getString("installed", "{}").orEmpty()).filter { (id, token) ->
             id.matches(Regex("[a-z0-9][a-z0-9-]{0,47}")) && token.matches(Regex("[a-f0-9]{64}"))

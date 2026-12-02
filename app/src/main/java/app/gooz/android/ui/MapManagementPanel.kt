@@ -40,7 +40,7 @@ internal data class MapLibrary(
 )
 
 @Composable
-internal fun rememberMapLibrary(onChanged: () -> Unit): MapLibrary {
+internal fun rememberMapLibrary(): MapLibrary {
     val context = LocalContext.current
     val strings = rememberStrings()
     val store = remember(context) { MapPackageStore(context) }
@@ -65,7 +65,6 @@ internal fun rememberMapLibrary(onChanged: () -> Unit): MapLibrary {
                 withContext(Dispatchers.IO) { operation() }
                 reload()
                 if (importing) SystemNotice.show(context, strings[R.string.map_package_imported])
-                onChanged()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

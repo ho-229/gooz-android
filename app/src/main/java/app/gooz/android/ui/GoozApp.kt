@@ -56,8 +56,10 @@ internal fun GoozApp(viewModel: FollowingViewModel, startup: Result<app.gooz.and
     var selection by remember { mutableStateOf(startup?.map { it?.key }) }
     val mapKey = selection?.getOrNull()
     var mapRefresh by remember { mutableIntStateOf(0) }
+    DisposableEffect(mapStore) {
+        onDispose(mapStore.observeChanges { mapRefresh++ })
+    }
     LaunchedEffect(mapRefresh) {
-        if (mapRefresh == 0 && startup != null) return@LaunchedEffect
         val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { mapStore.selected()?.key } }
         selection = result
         if (mapRefresh > 0 && result.isSuccess) {
@@ -109,7 +111,7 @@ internal fun GoozApp(viewModel: FollowingViewModel, startup: Result<app.gooz.and
             if (state.dataEpoch > 0 && !state.ready) {
                 LaunchSurface(state.error != null, { viewModel.reload() }, { settingsStart = "home" })
             } else if (mapKey == null && selection?.isSuccess == true) {
-                MapOnboarding(rememberMapLibrary { mapRefresh++ })
+                MapOnboarding(rememberMapLibrary())
             } else if (mapKey == null) {
                 LaunchSurface(selection?.isFailure == true, { mapRefresh++ }, { settingsStart = "maps" })
             } else {
@@ -122,7 +124,7 @@ internal fun GoozApp(viewModel: FollowingViewModel, startup: Result<app.gooz.and
         SettingsPanel(state.ready && state.busy == null, state.total,
             { settingsStart = null },
             { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-            { exporter.launch("gooz-following-${LocalDate.now()}.json") }, receive, viewModel::forgetLanPair, onMapsChanged = { mapRefresh++ }, initialPage = settingsStart ?: "home", ai = AiSettings(aiConfig, state.llmProgress, { config, saved -> viewModel.saveLlm(config) { aiConfig = config; saved() } }, viewModel::runLlm, viewModel::stopLlm, state.llmReport), onSend = { sendOpen = true },
+            { exporter.launch("gooz-following-${LocalDate.now()}.json") }, receive, viewModel::forgetLanPair, initialPage = settingsStart ?: "home", ai = AiSettings(aiConfig, state.llmProgress, { config, saved -> viewModel.saveLlm(config) { aiConfig = config; saved() } }, viewModel::runLlm, viewModel::stopLlm, state.llmReport), onSend = { sendOpen = true },
             onBackup = { backupExporter.launch("gooz-backup-"+LocalDate.now()+".json") },
             onRestore = { restorePicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
         }
